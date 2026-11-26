@@ -1,0 +1,77 @@
+/* 后台样式：主体由 Tailwind Play CDN 提供（见 admin/index.php、login.php）。
+   本文件只保留 Tailwind 不提供的细节与 CDN 加载前的兜底，避免与工具类冲突。 */
+
+/* Tailwind 加载前的兜底，避免白屏闪烁 */
+html,body{margin:0;padding:0}
+body{background:#f8fafc;color:#0f172a}
+*,*::before,*::after{box-sizing:border-box}
+
+/* 细滚动条，提升后台质感 */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+
+/* 图片字段：缩略预览 */
+.img-preview{
+  width:132px;height:88px;border:1px dashed #cbd5e1;border-radius:8px;
+  background:#f8fafc;overflow:hidden;display:flex;align-items:center;justify-content:center;
+}
+.img-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.img-preview .img-ph{color:#94a3b8;font-size:12px}
+.img-field .img-url{font-family:inherit}
+
+/* 提交进度条 */
+#mini-progress-bar{
+  position:fixed;left:0;top:0;width:100%;height:4px;z-index:100000;
+  background:rgba(37,99,235,.12);overflow:hidden;
+}
+#mini-progress-bar .mini-progress-fill{
+  height:100%;width:0%;background:linear-gradient(90deg,#2563eb,#38bdf8,#2563eb);
+  background-size:200% 100%;animation:mini-progress-slide 1.2s linear infinite;
+  transition:width .45s ease;border-radius:0 2px 2px 0;
+}
+@keyframes mini-progress-slide{0%{background-position:200% 0}100%{background-position:-200% 0}}
+#mini-progress-mask{
+  position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.28);
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(1px);
+}
+.mini-progress-box{
+  background:#fff;border-radius:14px;padding:26px 34px;min-width:280px;
+  box-shadow:0 18px 50px rgba(0,0,0,.18);display:flex;flex-direction:column;
+  align-items:center;gap:12px;text-align:center;
+}
+.mini-progress-spin{
+  width:34px;height:34px;border-radius:50%;border:3px solid #dbeafe;
+  border-top-color:#2563eb;animation:mini-progress-spin .8s linear infinite;
+}
+@keyframes mini-progress-spin{to{transform:rotate(360deg)}}
+.mini-progress-text{font-size:14px;font-weight:600;color:#0f172a}
+.mini-progress-sub{font-size:12px;color:#94a3b8}
+
+/* Tom Select 标签字段 */
+.ts-wrapper .ts-control{min-height:38px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04);font-size:14px}
+.ts-wrapper .ts-control input{min-height:22px;font-size:14px}
+.ts-wrapper .ts-control .item{background:#eff6ff;color:#1d4ed8;border:0;border-radius:4px;padding:2px 6px;font-size:13px}
+.ts-wrapper .ts-control .item .remove{border-left:0;color:#3b82f6}
+.ts-wrapper .ts-dropdown{border:1px solid #cbd5e1;border-radius:6px;font-size:14px;box-shadow:0 8px 24px rgba(15,23,42,.10)}
+.ts-wrapper.focus .ts-control{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+
+/* 通用表单控件 */
+.form-input,.form-textarea{
+  width:100%;
+  border:1px solid #cbd5e1;
+  border-radius:8px;
+  padding:10px 12px;
+  font-family:inherit;
+  font-size:14px;
+  background:#fff;
+  color:#0f172a;
+  line-height:1.5;
+}
+.form-input:focus,.form-textarea:focus{
+  outline:none;
+  border-color:#3b82f6;
+  box-shadow:0 0 0 3px rgba(59,130,246,.12);
+}
+.form-input::placeholder,.form-textarea::placeholder{color:#94a3b8}

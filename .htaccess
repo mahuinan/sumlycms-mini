@@ -1,0 +1,48 @@
+# Apache 前端控制器配置
+#
+# 放置于站点根目录（与 index.php 同级），需 Apache 开启 mod_rewrite：
+#   a2enmod rewrite && systemctl reload apache2
+#
+# 作用：
+#   1. 所有非静态请求 → index.php（前台路由）
+#   2. 后台请求 → admin 目录自行处理
+#   3. 敏感目录/文件 → 403（与 nginx / PHP 层 Guard 三重保障）
+#   4. 已存在的静态文件直接由 Apache 输出
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ---- 安全：禁止访问内部源码与数据目录 ----
+    # storage/media 与 storage/output 由 PHP 层 Guard 放行，此处不放行
+    # cli/ 为命令行工具目录，仅允许 CLI 执行，禁止任何 web 访问
+    # _bak* 为部署备份目录（含旧版源码），禁止访问
+    RewriteRule ^(framework|templates|storage|cli|\.git|\.svn|\.hg)/ - [F,L]
+    RewriteRule (^|/)(_bak[^/]*)(/|$) - [F,L]
+
+    # ---- 已存在的文件/目录直接返回（静态资源走 Apache 直出） ----
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # ---- 后台入口 ----
+    RewriteRule ^admin(/.*)?$ admin/index.php [L]
+
+    # ---- 其余全部交给前台路由 ----
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# ---- 敏感文件 ----
+# router.php 只能作为路由脚本被加载，禁止直接访问
+# 根目录一层的 Markdown 内部文档（README.md / DELIVERY.md / CHANGELOG.md …）也不可读取
+<FilesMatch "(?i)(\.user\.ini|\.htaccess|\.htpasswd|\.env.*|composer\.(json|lock)|\.sql(\.gz)?|README\.md|LICENSE\.txt|router\.php|\.bak|\.old|\.log|\.tmp)">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "(?i)^[^/]+\.md$">
+    Require all denied
+</FilesMatch>
+
+# ---- 目录列表关闭 ----
+Options -Indexes
+
+DirectoryIndex index.php index.html

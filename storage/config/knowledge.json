@@ -1,0 +1,14 @@
+{
+    "version": "1.0",
+    "_note": "GEO 增量结构化知识层。企业基础信息（名称/电话/地址/坐标/服务地区）真源为 site.json company；本库只补充 site.json 装不下的结构化实体与扩展事实。status=approved 才纳入 GEO 输出与诊断；所有新增须人工核对后审核，不自动采信 AI。",
+    "entities": {
+        "company": [],
+        "brand": [],
+        "product": [],
+        "service": [],
+        "certification": [],
+        "case": [],
+        "region": [],
+        "faq": []
+    }
+}

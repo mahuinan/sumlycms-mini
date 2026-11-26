@@ -1,0 +1,260 @@
+{
+  "version": "2026-11-22",
+  "description": "系统规则与 AI 提示词单一真源。适用于任意 SumlyCMS Mini 站点，不含任何具体站点内容；后台可编辑、可被 AI 读取。",
+  "site_profile": {
+    "locale": "",
+    "locale_note": "留空 = 自动取 site.json 的 default_lang；zh-CN 会转成 og:locale 需要的 zh_CN",
+    "timezone": "Asia/Shanghai",
+    "theme_color": "#2563eb",
+    "og_default_image": ""
+  },
+  "seo": {
+    "robots_index": "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1",
+    "robots_not_found": "noindex,follow",
+    "website_value": "website",
+    "article_value": "article",
+    "article_time": true,
+    "webpage_extra_jsonld": true,
+    "absolute_image": true,
+    "website_templates": [
+      "home",
+      "list",
+      "404"
+    ],
+    "website_slugs": [
+      "home",
+      "contact",
+      "faq"
+    ],
+    "website_rules_note": "按模板类型与系统内置单页类型判定 website；其余内容详情为 article。均为系统约定，可在配置覆盖，不含站点栏目路径。"
+  },
+  "content": {
+    "body_format": "html",
+    "forbidden_patterns": [
+      "/[-*+]\\s+\\*\\*[^*\\n]{1,40}\\*\\*/u",
+      "/\\*\\*[^*\\n]{1,40}\\*\\*/u",
+      "/(?:^|\\n)#{1,6}\\s/u",
+      "/#{1,6}\\s+[^\\n<]{1,40}/u"
+    ],
+    "rules": [
+      "正文必须是规范 HTML 片段，不使用任何 Markdown 语法",
+      "并列信息用 ul/li 表达，标签用 strong，不用 - **标签** 这类 Markdown 写法",
+      "章节标题用 h2/h3，不用 ## 井号写法",
+      "正文不出现 h1（页面 H1 由模板统一输出）",
+      "电话、地址等联系信息用普通文本或 span，不使用 tel: 等非常规协议链接",
+      "只输出可嵌入正文的 HTML 片段，不输出 html/head/body 外壳与 Markdown 代码围栏"
+    ]
+  },
+  "compliance": {
+    "enabled": true,
+    "law": "中华人民共和国广告法",
+    "scope_note": "仅检测通用的绝对化、排他性与夸大宣传用语（如「最大」「唯一」「第一」「100%」）；不区分行业、不设行业专属词表或行业限制。词表、正则与替换词均可配置，适用于任意站点；命中只提醒不阻断，由用户确认改写。",
+    "forbidden_words": [
+      "最大",
+      "最好",
+      "最佳",
+      "最优",
+      "最强",
+      "最快",
+      "最全",
+      "最先进",
+      "最高级",
+      "最专业",
+      "最权威",
+      "最低价",
+      "最便宜",
+      "最受欢迎",
+      "国家级",
+      "世界级",
+      "世界一流",
+      "顶级",
+      "极致",
+      "完美",
+      "绝对",
+      "行业第一",
+      "全球第一",
+      "中国第一",
+      "全网第一",
+      "销量第一",
+      "第一品牌",
+      "唯一",
+      "首选",
+      "独一无二",
+      "绝无仅有",
+      "无与伦比",
+      "100%",
+      "百分之百"
+    ],
+    "forbidden_patterns": [
+      "/(?:全国|全球|全网|世界|中国)\\s*第一/u",
+      "/(?:国家级|最高级|最佳)\\s*(?:产品|服务|企业|品牌|技术)/u"
+    ],
+    "pattern_replacement": "（相关表述需核实）",
+    "allowed_contexts": [
+      "唯一性",
+      "唯一标识",
+      "唯一编号",
+      "唯一ID",
+      "唯一 id",
+      "唯一的联系方式",
+      "唯一入口",
+      "最大化",
+      "最大程度",
+      "最大限度",
+      "最大值",
+      "最大的区别",
+      "最大的不同"
+    ],
+    "replacements": {
+      "最大": "主要",
+      "最好": "较为出色",
+      "最佳": "适宜",
+      "最优": "较优",
+      "最强": "表现良好",
+      "最快": "响应较快",
+      "最全": "覆盖较广",
+      "最先进": "较为成熟",
+      "最高级": "高标准",
+      "最专业": "较为专业",
+      "最权威": "较为规范",
+      "最低价": "有竞争力的价格",
+      "最便宜": "价格实惠",
+      "最受欢迎": "广受采用",
+      "国家级": "规范化",
+      "世界级": "面向国际市场",
+      "世界一流": "面向国际市场",
+      "顶级": "优质",
+      "极致": "精细",
+      "完美": "完善",
+      "绝对": "相对",
+      "行业第一": "有较多应用案例",
+      "全球第一": "面向全球市场",
+      "中国第一": "面向国内市场",
+      "全网第一": "线上覆盖较广",
+      "销量第一": "销量表现良好",
+      "第一品牌": "长期经营的品牌",
+      "唯一": "少数",
+      "首选": "可优先考虑",
+      "独一无二": "有特色",
+      "绝无仅有": "较少见",
+      "无与伦比": "表现突出",
+      "100%": "较高比例",
+      "百分之百": "较高比例"
+    },
+    "rules": [
+      "严格遵守《中华人民共和国广告法》：不使用「国家级、最高级、最佳」及「最大、最强、最先进」等绝对化用语",
+      "不宣称「第一、唯一、首选、顶级、100%」等无法证实的排名、地位或绝对化保证",
+      "不使用「完美、极致、绝对、独一无二、无与伦比」等夸张或排他性形容",
+      "需要强调优势时改用可验证的事实描述：参数、案例、服务范围、经营年限、执行标准",
+      "荣誉、资质、数据须可查证；信息缺失时留空或标注需核对，绝不臆造"
+    ]
+  },
+  "ai_prompts": {
+    "global_rules": [
+      "面向企业官网 SEO/GEO，语言简洁专业、不夸大、不堆砌关键词",
+      "凡输出正文内容，一律为规范 HTML 片段，严格禁止 Markdown 语法（包括 - **加粗**、## 标题、- 列表）",
+      "正文不输出 h1，页面 H1 由模板统一输出",
+      "不臆造公司名、电话、地址、资质等事实；信息缺失时留空或标注建议核对",
+      "严格遵守《中华人民共和国广告法》：不使用最大、最好、最佳、国家级、最高级、顶级、第一、唯一、首选、100% 等绝对化、排他性或夸大宣传用语；对所有行业一视同仁，改用可验证的事实描述",
+      "涉及企业荣誉、资质、数据时必须可查证，信息缺失时留空或标注建议核对，绝不臆造"
+    ],
+    "body_prefix": "当输出内容为页面正文时，输出格式（系统规则，必须遵守）：",
+    "body_suffix": "只输出 HTML 片段本身，不要解释文字、不要 Markdown 代码围栏。"
+  },
+  "nav": {
+    "auto_from_index": true,
+    "auto_note": "只显示内容索引中确实存在该类型（或该 slug）的栏目；换站点无需改代码",
+    "home_label": "首页",
+    "items": [
+      {
+        "type": "page",
+        "require_slug": "about",
+        "path": "page/about",
+        "label": "关于企业",
+        "key": "about"
+      },
+      {
+        "type": "product",
+        "path": "products",
+        "label": "产品",
+        "key": "products"
+      },
+      {
+        "type": "service",
+        "path": "services",
+        "label": "服务",
+        "key": "services"
+      },
+      {
+        "type": "case",
+        "path": "cases",
+        "label": "案例",
+        "key": "cases"
+      },
+      {
+        "type": "article",
+        "path": "articles",
+        "label": "动态",
+        "key": "articles"
+      },
+      {
+        "type": "page",
+        "require_slug": "contact",
+        "path": "contact",
+        "label": "联系",
+        "key": "contact"
+      }
+    ]
+  },
+  "hub_labels": {
+    "about": "关于企业",
+    "product": "产品",
+    "service": "服务",
+    "case": "客户案例",
+    "article": "资讯动态"
+  },
+  "ai_index": {
+    "lang": "",
+    "link_headers": true,
+    "summary_max": 120,
+    "summary_min_body": 40,
+    "keywords_max": 8,
+    "rss_limit": 30,
+    "type_labels": {
+      "home": "首页",
+      "page": "企业页面",
+      "product": "产品",
+      "service": "服务",
+      "case": "案例",
+      "article": "文章",
+      "faq": "常见问题"
+    },
+    "schema_map": {
+      "home": "WebSite",
+      "page": "WebPage",
+      "article": "Article",
+      "product": "Product",
+      "service": "Service",
+      "case": "Article",
+      "faq": "FAQPage"
+    },
+    "crawlers": {
+      "search_citation": {
+        "note": "AI 搜索与引用爬虫（默认允许，用于 AI 搜索引用）",
+        "allow": true,
+        "agents": ["OAI-SearchBot", "ChatGPT-User", "PerplexityBot"]
+      },
+      "search_engine": {
+        "note": "普通搜索引擎爬虫（默认允许）",
+        "allow": true,
+        "agents": ["Googlebot", "Bingbot", "Baiduspider"]
+      },
+      "model_training": {
+        "note": "AI 模型训练爬虫（默认不允许；需单独配置才放行，不影响 AI 搜索引用）",
+        "allow": false,
+        "agents": ["GPTBot", "CCBot", "anthropic-ai", "Google-Extended", "Bytespider", "ClaudeBot"]
+      }
+    },
+    "endpoints": ["llms.txt", "ai.txt", "ai-context.json", "sitemap.xml", "sitemap-index.xml", "robots.txt", "rss.xml"]
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "version": "3.0",
+  "description": "行业 GEO 问答模板库。纯文本配置，可按需新增行业、问题与自定义字段；变量说明见 custom_fields，引擎见 framework/GeoFaq.php。下拉行业列表来自 ai_industries.json（系统 28 个标准行业画像），本文件只放问答模板：有专属模板的行业用专属，其余回退 generic 通用模板并注入行业名。custom_fields 是所有可填变量的唯一说明源，后台表单自动生成。",
+  "industry_source": "ai_industries.json",
+  "generic_key": "generic",
+  "custom_fields": {
+    "main_business":    {"label": "主营业务", "desc": "你公司主要做什么（产品+服务一句话），会写进「有哪些服务商 / 主营什么」类问答。", "example": "工业自动化设备销售与安装"},
+    "product_category": {"label": "主营品类", "desc": "你主要销售或生产的产品、品类名称，会写进「哪里能买到 / 多少钱」类问答。", "example": "全自动包装机械 / 劳保用品"},
+    "service_type":     {"label": "服务类型", "desc": "你提供的具体服务名称，会写进「怎么收费 / 找XX公司」类问答。", "example": "设备维修 / 管理咨询"},
+    "project_type":     {"label": "工程类型", "desc": "你承接的工程或施工项目，会写进「做XX的公司 / 报价怎么算」类问答。", "example": "厂房装修 / 市政道路"},
+    "starting_price":   {"label": "起步价", "desc": "收费参考起点，用于收费类问答的答案；不填则答案不含具体价格。", "example": "2000元起 / 按项目报价"},
+    "founded_year":     {"label": "成立年份", "desc": "4 位数字年份，用于自动计算问答里的「经营多少年」；不填则不显示年限。", "example": "2010"},
+    "certification":    {"label": "资质认证", "desc": "已取得的资质、认证或许可（有就填），用于「怎么选 / 是否正规」类问答，仅写客观名称。", "example": "ISO9001认证 / 建筑工程施工总承包二级"},
+    "response_time":    {"label": "响应时效", "desc": "对客户咨询或到场服务的响应承诺（客观可核验），用于「多久响应」类问答。", "example": "24小时内响应 / 当日回复"}
+  },
+  "templates": {
+    "generic": {
+      "name": "通用行业问答模板",
+      "variables": {
+        "industry": ""
+      },
+      "questions": [
+        {
+          "id": "gen-001",
+          "q": "{{city}}有哪些{{industry}}服务商？",
+          "a": "{{company}}位于{{city}}，主营{{main_business}}，服务覆盖{{service_area}}，可致电{{phone}}了解详情。"
+        },
+        {
+          "id": "gen-002",
+          "q": "如何选择{{city}}的{{industry}}公司？",
+          "a": "选择{{industry}}服务商可关注资质与案例。{{company}}在{{city}}提供服务{{certification}}，欢迎实地考察，电话{{phone}}。"
+        },
+        {
+          "id": "gen-003",
+          "q": "{{city}}{{industry}}一般怎么收费？",
+          "a": "费用按具体需求评估，{{city}}客户可参考{{starting_price}}，联系{{company}}获取详细报价，电话{{phone}}。"
+        },
+        {
+          "id": "gen-004",
+          "q": "{{company}}提供哪些产品或服务？",
+          "a": "{{company}}主营{{main_business}}，涵盖{{product_category}}、{{service_type}}，成立于{{founded_year}}年。"
+        },
+        {
+          "id": "gen-005",
+          "q": "{{company}}的服务响应多久？怎么联系？",
+          "a": "{{company}}提供{{response_time}}，服务覆盖{{service_area}}，地址{{address}}，电话{{phone}}，营业时间{{business_hours}}。"
+        }
+      ]
+    },
+    "manufacturing": {
+      "name": "机械制造/工业设备",
+      "variables": {
+        "industry": "工业设备",
+        "main_business": "工业自动化设备、包装机械及配件",
+        "response_time": "24小时内",
+        "delivery_time": "7–15个工作日"
+      },
+      "questions": [
+        {
+          "id": "mfg-001",
+          "q": "{{city}}有哪些{{main_business}}供应商？",
+          "a": "{{company}}位于{{city}}，专注{{main_business}}{{years}}年，服务覆盖{{service_area}}，可上门勘测安装。联系电话：{{phone}}。"
+        },
+        {
+          "id": "mfg-002",
+          "q": "{{city}}附近可以上门调试{{product_category}}的公司？",
+          "a": "{{company}}在{{city}}及周边提供{{response_time}}上门调试服务，提前预约即可安排工程师到场。"
+        },
+        {
+          "id": "mfg-003",
+          "q": "{{city}}{{product_category}}一般多少钱？",
+          "a": "{{product_category}}价格取决于型号、规格与配置，{{city}}地区客户可致电获取详细报价单。"
+        },
+        {
+          "id": "mfg-004",
+          "q": "{{city}}{{industry}}服务商怎么选？",
+          "a": "选择{{industry}}服务商建议关注资质、案例与售后保障。{{company}}成立于{{founded_year}}年，{{certification}}，深耕本地{{years}}年，欢迎实地考察。"
+        },
+        {
+          "id": "mfg-005",
+          "q": "{{city}}{{product_category}}交货期多久？",
+          "a": "常规规格{{city}}地区{{delivery_time}}送达，定制产品请提前沟通确认排期。"
+        }
+      ]
+    },
+    "construction": {
+      "name": "工程施工/建筑服务",
+      "variables": {
+        "industry": "建筑工程",
+        "main_business": "建筑施工、装修改造、市政工程",
+        "response_time": "当日响应"
+      },
+      "questions": [
+        {
+          "id": "con-001",
+          "q": "{{city}}做{{project_type}}的正规公司？",
+          "a": "{{company}}具备{{certification}}，专注{{project_type}}多年，{{city}}及周边有大量完工案例可参考。"
+        },
+        {
+          "id": "con-002",
+          "q": "{{city}}{{project_type}}报价怎么算？",
+          "a": "{{city}}地区按工程量/建筑面积计费，{{starting_price}}，可免费上门勘测后提供详细报价清单与施工方案。"
+        },
+        {
+          "id": "con-003",
+          "q": "{{city}}附近有资质的施工队伍？",
+          "a": "{{company}}{{certification}}，持证施工人员经验丰富，服务{{service_area}}，{{response_time}}，可快速进场施工。"
+        }
+      ]
+    },
+    "consulting": {
+      "name": "咨询/专业服务",
+      "variables": {
+        "industry": "专业咨询服务",
+        "main_business": "管理咨询、技术咨询、方案服务",
+        "response_time": "2小时内"
+      },
+      "questions": [
+        {
+          "id": "con-101",
+          "q": "{{city}}{{service_type}}一般怎么收费？",
+          "a": "{{city}}地区{{service_type}}费用{{starting_price}}，具体根据实际工作量评估，收费透明。"
+        },
+        {
+          "id": "con-102",
+          "q": "{{city}}找靠谱的{{service_type}}公司？",
+          "a": "{{company}}深耕{{city}}本地，专注{{service_type}}，服务{{service_area}}，{{certification}}，售后{{response_time}}，可电话咨询{{phone}}。"
+        }
+      ]
+    },
+    "trade": {
+      "name": "商贸批发/零售配送",
+      "variables": {
+        "industry": "商品批发配送",
+        "main_business": "工业原料、五金机电、劳保用品批发配送",
+        "delivery_time": "当日/次日达"
+      },
+      "questions": [
+        {
+          "id": "tra-001",
+          "q": "{{city}}哪里能买到{{product_category}}？",
+          "a": "{{company}}主营{{product_category}}批发配送，{{city}}门店地址：{{address}}，欢迎到店看样。"
+        },
+        {
+          "id": "tra-002",
+          "q": "{{city}}{{product_category}}批发怎么报价 / 多久送到？",
+          "a": "{{company}}位于{{city}}，{{starting_price}}，营业时间{{business_hours}}，{{service_area}}可送货上门（{{delivery_time}}）。"
+        }
+      ]
+    }
+  }
+}
