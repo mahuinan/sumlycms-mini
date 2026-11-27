@@ -5,7 +5,11 @@ namespace Mini\Update;
 
 use Mini\Backup;
 use Mini\Cache;
+use Mini\Env;
+use Mini\License\DomainNormalizer;
 use Mini\License\Ed25519;
+use Mini\License\LicenseStorage;
+use Mini\License\LicenseVerifier;
 use Mini\Loader;
 
 /**
@@ -26,6 +30,13 @@ use Mini\Loader;
 final class UpdateManager
 {
     private const DEFAULT_SOURCE   = 'https://cms.wang/public/download/mini/manifest.json';
+
+    /**
+     * 授权通道：带本机安装身份向授权中心换取该许可证可获取的更新范围。
+     * 拿不到就回落到公开清单，只拿安全补丁。
+     */
+    private const AUTH_ENDPOINT    = 'https://cms.wang/api/mini/update/manifest';
+
     private const CHECK_TTL        = 86400;          // 自动检查：每日最多一次
     private const HTTP_TIMEOUT     = 8;
     private const AUTO_TIMEOUT     = 4;              // 后台静默检查的超时（不拖慢页面）
@@ -243,6 +254,161 @@ final class UpdateManager
         return ['ok' => true, 'body' => $buf];
     }
 
+    /** POST JSON，返回原始响应体 */
+    private function httpPostJson(string $url, array $payload, int $timeout, int $maxBytes): array
+    {
+        $json = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!function_exists('curl_init')) {
+            $ctx = stream_context_create([
+                'http' => [
+                    'method'        => 'POST',
+                    'header'        => "Content-Type: application/json; charset=utf-8\r\n"
+                                      . "Accept: application/json\r\n"
+                                      . 'User-Agent: SumlyCMS-Mini-Updater/' . Version::CURRENT . "\r\n",
+                    'content'       => $json,
+                    'timeout'       => $timeout,
+                    'ignore_errors' => true,
+                ],
+                'ssl'  => ['verify_peer' => true, 'verify_peer_name' => true],
+            ]);
+            $body = @file_get_contents($url, false, $ctx, 0, $maxBytes + 1);
+            if ($body === false) { return ['ok' => false, 'error' => '网络请求失败']; }
+            if (strlen($body) > $maxBytes) { return ['ok' => false, 'error' => '响应超出大小限制']; }
+            return ['ok' => true, 'body' => $body];
+        }
+        $buf = '';
+        $ch  = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $json,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => min(4, $timeout),
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_NOSIGNAL       => true,
+            CURLOPT_USERAGENT      => 'SumlyCMS-Mini-Updater/' . Version::CURRENT,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json; charset=utf-8',
+                'Accept: application/json',
+            ],
+            CURLOPT_WRITEFUNCTION  => static function ($h, string $chunk) use (&$buf, $maxBytes): int {
+                $buf .= $chunk;
+                return strlen($buf) > $maxBytes ? 0 : strlen($chunk);
+            },
+        ]);
+        $ok   = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = (string) curl_error($ch);
+        /* curl_close() 自 PHP 8.5 起废弃：句柄由 PHP 自动释放 */
+        if ($ok === false || $code < 200 || $code >= 300) {
+            return ['ok' => false, 'error' => 'HTTP ' . $code . ($err !== '' ? ' (' . $err . ')' : '')];
+        }
+        if (strlen($buf) > $maxBytes) { return ['ok' => false, 'error' => '响应超出大小限制']; }
+        return ['ok' => true, 'body' => $buf];
+    }
+
+    // ==================== 授权通道 ====================
+
+    /**
+     * 读取本机授权身份（许可证 + 安装密钥对）。
+     * 只读，不创建任何密钥 —— 未激活或文件缺失时返回空数组。
+     *
+     * @return array<string,string>
+     */
+    private function licenseContext(): array
+    {
+        try {
+            $all = (new LicenseStorage())->all();
+            $lic = $all['license'] ?? null;
+            if (!is_array($lic) || $lic === []) {
+                return [];
+            }
+            $licenseId = trim((string) ($lic['license_id'] ?? ''));
+            $instId    = trim((string) ($all['installation_id'] ?? ''));
+            $secret    = trim((string) ($all['install_secret_key'] ?? ''));
+            if ($licenseId === '' || $instId === '' || $secret === '') {
+                return [];
+            }
+            $host = (new DomainNormalizer())->normalize(Env::host());
+            return [
+                'license_id'         => $licenseId,
+                'installation_id'    => $instId,
+                'install_secret_key' => $secret,
+                'licensed_domain'    => trim((string) ($lic['licensed_domain'] ?? '')),
+                'current_host'       => $host,
+            ];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * 向授权中心换取本许可证可获取的更新清单。
+     *
+     * 请求带安装签名（与授权中心 sync 通道同一套规范），
+     * 授权中心据此判定安装身份、域名覆盖与授权状态。
+     * 返回的清单原文与签名由客户端用内置公钥再验一次。
+     *
+     * @return array{ok:bool,manifest:string,signature:string,scope:string,code:string,error:string}
+     */
+    private function licensedManifest(int $timeout): array
+    {
+        $empty = ['ok' => false, 'manifest' => '', 'signature' => '', 'scope' => '', 'code' => '', 'error' => ''];
+        $ctx   = $this->licenseContext();
+        if ($ctx === []) {
+            return array_merge($empty, ['code' => 'NOT_ACTIVATED', 'error' => '本机未激活授权']);
+        }
+
+        $req = [
+            'license_id'      => $ctx['license_id'],
+            'installation_id' => $ctx['installation_id'],
+            'licensed_domain' => $ctx['licensed_domain'],
+            'current_host'    => $ctx['current_host'],
+            'timestamp'       => date('c'),
+            'nonce'           => strtoupper(bin2hex(random_bytes(12))),
+            'client_version'  => Version::CURRENT,
+        ];
+        try {
+            $sig = LicenseVerifier::signInstallation($req, $ctx['install_secret_key']);
+        } catch (\Throwable $e) {
+            return array_merge($empty, ['code' => 'ENV_UNAVAILABLE', 'error' => $e->getMessage()]);
+        }
+        if ($sig === '') {
+            return array_merge($empty, ['code' => 'INSTALL_KEY_INVALID', 'error' => '本机安装密钥无效，无法生成安装签名']);
+        }
+        $req['installation_signature'] = $sig;
+
+        $res = $this->httpPostJson(self::AUTH_ENDPOINT, $req, $timeout, self::MAX_MANIFEST + 8192);
+        if (!$res['ok']) {
+            return array_merge($empty, ['code' => 'AUTH_UNREACHABLE', 'error' => (string) $res['error']]);
+        }
+        $data = json_decode((string) $res['body'], true);
+        if (!is_array($data)) {
+            return array_merge($empty, ['code' => 'BAD_RESPONSE', 'error' => '授权中心返回格式异常']);
+        }
+        if (empty($data['ok'])) {
+            return array_merge($empty, [
+                'code'  => (string) ($data['code'] ?? 'AUTH_DENIED'),
+                'error' => (string) ($data['error'] ?? '授权中心拒绝了本次更新请求'),
+            ]);
+        }
+        $manifest  = (string) ($data['manifest'] ?? '');
+        $signature = (string) ($data['signature'] ?? '');
+        if ($manifest === '' || $signature === '') {
+            return array_merge($empty, ['code' => 'BAD_RESPONSE', 'error' => '授权中心未返回清单或签名']);
+        }
+        return [
+            'ok'        => true,
+            'manifest'  => $manifest,
+            'signature' => $signature,
+            'scope'     => (string) ($data['scope'] ?? 'licensed'),
+            'code'      => '',
+            'error'     => '',
+        ];
+    }
+
     /** ZIP 直接落盘，不整包读进内存 */
     private function httpDownload(array $pkg, string $dest): array
     {
@@ -354,18 +520,39 @@ final class UpdateManager
             return $this->fail('MISSING_PUBLIC_KEY', '本机缺少更新验签公钥，已禁止更新');
         }
         $url = $this->source();
-        $m   = $this->httpGet($url, $timeout, self::MAX_MANIFEST);
-        if (!$m['ok']) { return $this->fail('MANIFEST_FETCH', '无法获取更新清单：' . $m['error']); }
-        $s   = $this->httpGet($url . '.sig', $timeout, self::MAX_SIG);
-        if (!$s['ok']) { return $this->fail('SIGNATURE_FETCH', '无法获取更新签名：' . $s['error']); }
-        $sig = base64_decode(trim($s['body']), true);
+        $body   = '';
+        $sigB64 = '';
+        $scope  = 'public';
+        $note   = '';
+        $host   = (string) parse_url($url, PHP_URL_HOST);
+
+        // 先走授权通道：带本机安装身份换取该许可证可获取的更新范围。
+        // 通道不可用时回落到公开清单，只拿安全补丁。
+        $auth = $this->licensedManifest($timeout);
+        if (!empty($auth['ok'])) {
+            $body   = (string) $auth['manifest'];
+            $sigB64 = (string) $auth['signature'];
+            $scope  = (string) ($auth['scope'] !== '' ? $auth['scope'] : 'licensed');
+            $note   = '已通过授权通道获取更新范围';
+            $url    = self::AUTH_ENDPOINT;
+            $host   = (string) parse_url(self::AUTH_ENDPOINT, PHP_URL_HOST);
+        } else {
+            $m = $this->httpGet($url, $timeout, self::MAX_MANIFEST);
+            if (!$m['ok']) { return $this->fail('MANIFEST_FETCH', '无法获取更新清单：' . $m['error']); }
+            $s = $this->httpGet($url . '.sig', $timeout, self::MAX_SIG);
+            if (!$s['ok']) { return $this->fail('SIGNATURE_FETCH', '无法获取更新签名：' . $s['error']); }
+            $body   = (string) $m['body'];
+            $sigB64 = trim((string) $s['body']);
+            $note   = '授权通道不可用（' . (string) $auth['code'] . '），已回落到公开安全通道';
+        }
+        $sig = base64_decode($sigB64, true);
         if ($sig === false || strlen($sig) !== Ed25519::SIGNATURE_BYTES) {
             return $this->fail('BAD_SIGNATURE_FORMAT', '更新签名格式不合法');
         }
-        if (!Ed25519::verify($m['body'], $sig, $pk)) {
+        if (!Ed25519::verify($body, $sig, $pk)) {
             return $this->fail('BAD_SIGNATURE', '更新清单验签失败，已拒绝（源可能被篡改或使用了非官方源）');
         }
-        $mf = json_decode($m['body'], true);
+        $mf = json_decode($body, true);
         if (!is_array($mf)) { return $this->fail('BAD_MANIFEST', '更新清单不是合法 JSON'); }
 
         if ((string) ($mf['product'] ?? '') !== Version::PRODUCT) {
@@ -380,7 +567,36 @@ final class UpdateManager
         }
         $sel  = $this->pickPackage($mf);
         $pkg  = $sel['pkg'];
-        if (!is_array($pkg)) { return $this->fail('BAD_PACKAGE', '更新清单缺少包信息'); }
+        $minVersion = (string) ($mf['min_version'] ?? '0.0.0');
+        $changelog  = [];
+        foreach ((array) ($mf['changelog'] ?? []) as $line) {
+            if (is_string($line) && trim($line) !== '') { $changelog[] = $line; }
+        }
+
+        // 清单有版本但没给本机适用的包：版本是真的，只是当前拿不到更新包
+        if (!is_array($pkg)) {
+            return [
+                'ok'           => true,
+                'code'         => '',
+                'error'        => '',
+                'current'      => Version::CURRENT,
+                'latest'       => $latest,
+                'has_update'   => version_compare($latest, Version::CURRENT, '>'),
+                'can_upgrade'  => false,
+                'php_ok'       => true,
+                'requires_php' => (string) ($mf['requires_php'] ?? '5.6'),
+                'package_id'   => $sel['id'],
+                'min_version'  => $minVersion,
+                'released_at'  => (string) ($mf['released_at'] ?? ''),
+                'notes'        => (string) ($mf['notes'] ?? ''),
+                'changelog'    => $changelog,
+                'source'       => $url,
+                'scope'        => $scope,
+                'scope_note'   => $note . ($scope === 'licensed' ? '；当前清单未提供适用于本站的更新包' : ''),
+                'package'      => [],
+            ];
+        }
+
         $zipUrl = (string) ($pkg['url'] ?? '');
         $sha    = strtolower((string) ($pkg['sha256'] ?? ''));
         $size   = (int) ($pkg['size'] ?? 0);
@@ -388,17 +604,12 @@ final class UpdateManager
             return $this->fail('BAD_PACKAGE', '更新包地址或校验值不合法');
         }
         // 包必须与清单同源，杜绝清单里夹带第三方地址
-        if (strtolower((string) parse_url($zipUrl, PHP_URL_HOST)) !== strtolower((string) parse_url($url, PHP_URL_HOST))) {
+        if (strtolower((string) parse_url($zipUrl, PHP_URL_HOST)) !== strtolower($host)) {
             return $this->fail('PACKAGE_HOST_MISMATCH', '更新包与清单不在同一域名，已拒绝');
         }
-        $minVersion = (string) ($mf['min_version'] ?? '0.0.0');
         $reqPhp     = (isset($pkg['min_php']) && (string) $pkg['min_php'] !== '')
             ? (string) $pkg['min_php']
             : (string) ($mf['requires_php'] ?? '5.6');
-        $changelog  = [];
-        foreach ((array) ($mf['changelog'] ?? []) as $line) {
-            if (is_string($line) && trim($line) !== '') { $changelog[] = $line; }
-        }
         return [
             'ok'          => true,
             'code'        => '',
@@ -415,6 +626,8 @@ final class UpdateManager
             'notes'       => (string) ($mf['notes'] ?? ''),
             'changelog'   => $changelog,
             'source'      => $url,
+            'scope'       => $scope,
+            'scope_note'  => $note,
             'package'     => ['url' => $zipUrl, 'sha256' => $sha, 'size' => $size],
         ];
     }
@@ -426,6 +639,7 @@ final class UpdateManager
             'current' => Version::CURRENT, 'latest' => '', 'has_update' => false,
             'can_upgrade' => false, 'php_ok' => true, 'changelog' => [], 'package' => [],
             'package_id' => '', 'requires_php' => $this->localMinPhp(),
+            'scope' => '', 'scope_note' => '',
         ];
     }
 
