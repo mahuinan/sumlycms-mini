@@ -1,12 +1,10 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini\Update;
 
 use Mini\Backup;
 use Mini\Cache;
 use Mini\Loader;
-
 /**
  * SumlyCMS Mini 独立在线更新器（与完整版的 Update 体系完全无关）。
  *
@@ -24,208 +22,196 @@ use Mini\Loader;
  */
 final class UpdateManager
 {
-    private const DEFAULT_SOURCE   = 'https://cms.wang/public/download/mini/manifest.json';
-    private const CHECK_TTL        = 86400;          // 自动检查：每日最多一次
-    private const HTTP_TIMEOUT     = 8;
-    private const AUTO_TIMEOUT     = 4;              // 后台静默检查的超时（不拖慢页面）
-    private const DOWNLOAD_TIMEOUT = 180;
-    private const MAX_MANIFEST     = 65536;
-    private const MAX_SIG          = 4096;
-    private const MAX_PACKAGE      = 67108864;       // 64 MB
-    private const MAX_ENTRIES      = 3000;
-    private const MAX_FILE_BYTES   = 8388608;        // 单文件 8 MB
-
+    const DEFAULT_SOURCE = 'https://cms.wang/public/download/mini/manifest.json';
+    const CHECK_TTL = 86400;
+    // 自动检查：每日最多一次
+    const HTTP_TIMEOUT = 8;
+    const AUTO_TIMEOUT = 4;
+    // 后台静默检查的超时（不拖慢页面）
+    const DOWNLOAD_TIMEOUT = 180;
+    const MAX_MANIFEST = 65536;
+    const MAX_SIG = 4096;
+    const MAX_PACKAGE = 67108864;
+    // 64 MB
+    const MAX_ENTRIES = 3000;
+    const MAX_FILE_BYTES = 8388608;
+    // 单文件 8 MB
     /** 允许被更新的路径前缀 —— storage/ 永不在此列 */
-    private const ALLOW_PREFIX = ['framework/', 'admin/', 'templates/', 'assets/', 'cli/'];
-    private const ALLOW_ROOT   = ['index.php', 'router.php', 'README.md', 'LICENSE.txt'];
-    private const CRITICAL     = [
-        'framework/Loader.php',
-        'framework/Update/Version.php',
-        'admin/index.php',
-        'index.php',
-    ];
-
-    private string $root;
-
+    const ALLOW_PREFIX = ['framework/', 'admin/', 'templates/', 'assets/', 'cli/'];
+    const ALLOW_ROOT = ['index.php', 'router.php', 'README.md', 'LICENSE.txt'];
+    const CRITICAL = ['framework/Loader.php', 'framework/Update/Version.php', 'admin/index.php', 'index.php'];
+    private $root;
     public function __construct()
     {
         $this->root = rtrim(Loader::root(), '/\\');
     }
-
     // ==================== 基础 ====================
-
-    public static function version(): string
+    public static function version()
     {
         return Version::CURRENT;
     }
-
-    public static function defaultSource(): string
+    public static function defaultSource()
     {
         return self::DEFAULT_SOURCE;
     }
-
-    private function storage(string $rel): string
+    private function storage($rel)
     {
         return $this->root . '/storage/' . ltrim($rel, '/');
     }
-
-    private function readJson(string $path): array
+    private function readJson($path)
     {
-        if (!is_file($path)) { return []; }
+        if (!is_file($path)) {
+            return [];
+        }
         $raw = @file_get_contents($path);
-        if ($raw === false || $raw === '') { return []; }
+        if ($raw === false || $raw === '') {
+            return [];
+        }
         $data = json_decode($raw, true);
         return is_array($data) ? $data : [];
     }
-
-    private function writeJson(string $path, array $data): bool
+    private function writeJson($path, $data)
     {
         $dir = dirname($path);
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) { return false; }
-        if (!is_writable($dir)) { return false; }
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+            return false;
+        }
+        if (!is_writable($dir)) {
+            return false;
+        }
         $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         return $json !== false && @file_put_contents($path, $json, LOCK_EX) !== false;
     }
-
     // ==================== 更新源 ====================
-
-    public function source(): string
+    public function source()
     {
         $cfg = $this->readJson($this->storage('config/update.json'));
-        $url = trim((string) ($cfg['source_url'] ?? ''));
+        $url = trim((string) (isset($cfg['source_url']) ? $cfg['source_url'] : ''));
         return $url !== '' && self::safeUrl($url) ? $url : self::DEFAULT_SOURCE;
     }
-
-    public function isCustomSource(): bool
+    public function isCustomSource()
     {
         return $this->source() !== self::DEFAULT_SOURCE;
     }
-
     /** 保存自定义更新源；空串 = 恢复官方默认 */
-    public function setSource(string $url): array
+    public function setSource($url)
     {
         $url = trim($url);
         if ($url !== '' && !self::safeUrl($url)) {
             return ['ok' => false, 'error' => '更新源必须是 HTTPS 地址，且不能是 IP、本机或内网地址'];
         }
-        $ok = $this->writeJson($this->storage('config/update.json'), [
-            'source_url' => $url,
-            'updated_at' => date('c'),
-        ]);
-        if (!$ok) { return ['ok' => false, 'error' => '配置写入失败：storage/config 不可写']; }
-        @unlink($this->storage('temp/update_check.json'));   // 让下次检查立即生效
+        $ok = $this->writeJson($this->storage('config/update.json'), ['source_url' => $url, 'updated_at' => date('c')]);
+        if (!$ok) {
+            return ['ok' => false, 'error' => '配置写入失败：storage/config 不可写'];
+        }
+        @unlink($this->storage('temp/update_check.json'));
+        // 让下次检查立即生效
         return ['ok' => true, 'source_url' => $url !== '' ? $url : self::DEFAULT_SOURCE];
     }
-
     /** SSRF 防护：仅 HTTPS 域名，禁止凭据、IP 字面量、localhost、解析到私有网段 */
-    private static function safeUrl(string $url): bool
+    private static function safeUrl($url)
     {
         $p = parse_url($url);
-        if (!is_array($p) || strtolower((string) ($p['scheme'] ?? '')) !== 'https') { return false; }
-        $host = strtolower((string) ($p['host'] ?? ''));
-        if ($host === '' || isset($p['user']) || isset($p['pass'])) { return false; }
-        if (filter_var($host, FILTER_VALIDATE_IP)) { return false; }
-        if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) { return false; }
-        if (!preg_match('/^[a-z0-9.\-]+$/', $host)) { return false; }
+        if (!is_array($p) || strtolower((string) (isset($p['scheme']) ? $p['scheme'] : '')) !== 'https') {
+            return false;
+        }
+        $host = strtolower((string) (isset($p['host']) ? $p['host'] : ''));
+        if ($host === '' || isset($p['user']) || isset($p['pass'])) {
+            return false;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+        if (!preg_match('/^[a-z0-9.\-]+$/', $host)) {
+            return false;
+        }
         $ip = @gethostbyname($host);
         if ($ip !== $host && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
             return false;
         }
         return true;
     }
-
     /** 包地址轻校验：HTTPS + 非空域名 + 非 IP（不做 DNS 解析，避免拖慢检查） */
-    private static function safePackageUrl(string $url): bool
+    private static function safePackageUrl($url)
     {
         $p = parse_url($url);
-        if (!is_array($p) || strtolower((string) ($p['scheme'] ?? '')) !== 'https') { return false; }
-        $host = strtolower((string) ($p['host'] ?? ''));
+        if (!is_array($p) || strtolower((string) (isset($p['scheme']) ? $p['scheme'] : '')) !== 'https') {
+            return false;
+        }
+        $host = strtolower((string) (isset($p['host']) ? $p['host'] : ''));
         return $host !== '' && !filter_var($host, FILTER_VALIDATE_IP) && !isset($p['user']) && !isset($p['pass']);
     }
-
     // ==================== HTTP ====================
-
-    private function httpGet(string $url, int $timeout, int $maxBytes): array
+    private function httpGet($url, $timeout, $maxBytes)
     {
         if (!function_exists('curl_init')) {
-            $ctx = stream_context_create([
-                'http' => ['timeout' => $timeout, 'follow_location' => 1, 'max_redirects' => 2,
-                           'header' => 'User-Agent: SumlyCMS-Mini-Updater/' . Version::CURRENT . "\r\n"],
-                'ssl'  => ['verify_peer' => true, 'verify_peer_name' => true],
-            ]);
+            $ctx = stream_context_create(['http' => ['timeout' => $timeout, 'follow_location' => 1, 'max_redirects' => 2, 'header' => 'User-Agent: SumlyCMS-Mini-Updater/' . Version::CURRENT . "\r\n"], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
             $body = @file_get_contents($url, false, $ctx, 0, $maxBytes + 1);
-            if ($body === false || strlen($body) > $maxBytes) { return ['ok' => false, 'error' => '网络请求失败或响应过大']; }
+            if ($body === false || strlen($body) > $maxBytes) {
+                return ['ok' => false, 'error' => '网络请求失败或响应过大'];
+            }
             return ['ok' => true, 'body' => $body];
         }
         $buf = '';
-        $ch  = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_FOLLOWLOCATION   => true,
-            CURLOPT_MAXREDIRS        => 2,
-            CURLOPT_CONNECTTIMEOUT   => min(4, $timeout),
-            CURLOPT_TIMEOUT          => $timeout,
-            CURLOPT_SSL_VERIFYPEER   => true,
-            CURLOPT_SSL_VERIFYHOST   => 2,
-            CURLOPT_NOSIGNAL         => true,
-            CURLOPT_USERAGENT        => 'SumlyCMS-Mini-Updater/' . Version::CURRENT,
-            CURLOPT_HTTPHEADER       => ['Accept: */*', 'Cache-Control: no-cache'],
-            CURLOPT_WRITEFUNCTION    => static function ($h, string $chunk) use (&$buf, $maxBytes): int {
-                $buf .= $chunk;
-                return strlen($buf) > $maxBytes ? 0 : strlen($chunk);
-            },
-        ]);
-        $ok   = curl_exec($ch);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 2, CURLOPT_CONNECTTIMEOUT => min(4, $timeout), CURLOPT_TIMEOUT => $timeout, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_NOSIGNAL => true, CURLOPT_USERAGENT => 'SumlyCMS-Mini-Updater/' . Version::CURRENT, CURLOPT_HTTPHEADER => ['Accept: */*', 'Cache-Control: no-cache'], CURLOPT_WRITEFUNCTION => static function ($h, $chunk) use (&$buf, $maxBytes) {
+            $buf .= $chunk;
+            return strlen($buf) > $maxBytes ? 0 : strlen($chunk);
+        }]);
+        $ok = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = (string) curl_error($ch);
+        $err = (string) curl_error($ch);
         /* curl_close() 自 PHP 8.5 起废弃：句柄由 PHP 自动释放 */
         if ($ok === false || $code < 200 || $code >= 300) {
             return ['ok' => false, 'error' => 'HTTP ' . $code . ($err !== '' ? ' (' . $err . ')' : '')];
         }
-        if (strlen($buf) > $maxBytes) { return ['ok' => false, 'error' => '响应超出大小限制']; }
+        if (strlen($buf) > $maxBytes) {
+            return ['ok' => false, 'error' => '响应超出大小限制'];
+        }
         return ['ok' => true, 'body' => $buf];
     }
-
     /** ZIP 直接落盘，不整包读进内存 */
-    private function httpDownload(array $pkg, string $dest): array
+    private function httpDownload($pkg, $dest)
     {
-        $url     = (string) ($pkg['url'] ?? '');
-        $sha     = strtolower((string) ($pkg['sha256'] ?? ''));
-        $expect  = (int) ($pkg['size'] ?? 0);
-        $max     = self::MAX_PACKAGE;
+        $url = (string) (isset($pkg['url']) ? $pkg['url'] : '');
+        $sha = strtolower((string) (isset($pkg['sha256']) ? $pkg['sha256'] : ''));
+        $expect = (int) (isset($pkg['size']) ? $pkg['size'] : 0);
+        $max = self::MAX_PACKAGE;
         if (!self::safePackageUrl($url) || !preg_match('/^[a-f0-9]{64}$/', $sha) || $expect <= 0 || $expect > $max) {
             return ['ok' => false, 'error' => '更新清单里的包信息不合法'];
         }
         if (!function_exists('curl_init')) {
             $r = $this->httpGet($url, self::DOWNLOAD_TIMEOUT, $max);
-            if (!$r['ok']) { return ['ok' => false, 'error' => '更新包下载失败：' . $r['error']]; }
+            if (!$r['ok']) {
+                return ['ok' => false, 'error' => '更新包下载失败：' . $r['error']];
+            }
             $body = $r['body'];
             if (strlen($body) !== $expect || !hash_equals($sha, hash('sha256', $body))) {
                 return ['ok' => false, 'error' => '更新包校验失败（大小或 SHA256 不符）'];
             }
-            if (@file_put_contents($dest, $body, LOCK_EX) === false) { return ['ok' => false, 'error' => '临时目录不可写']; }
+            if (@file_put_contents($dest, $body, LOCK_EX) === false) {
+                return ['ok' => false, 'error' => '临时目录不可写'];
+            }
         } else {
             $fh = @fopen($dest, 'wb');
-            if ($fh === false) { return ['ok' => false, 'error' => '临时目录不可写']; }
+            if ($fh === false) {
+                return ['ok' => false, 'error' => '临时目录不可写'];
+            }
             $written = 0;
             $ch = curl_init($url);
-            curl_setopt_array($ch, [
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS      => 2,
-                CURLOPT_CONNECTTIMEOUT => 5,
-                CURLOPT_TIMEOUT        => self::DOWNLOAD_TIMEOUT,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_NOSIGNAL       => true,
-                CURLOPT_USERAGENT      => 'SumlyCMS-Mini-Updater/' . Version::CURRENT,
-                CURLOPT_WRITEFUNCTION  => static function ($h, string $chunk) use ($fh, &$written, $max): int {
-                    $written += strlen($chunk);
-                    if ($written > $max) { return 0; }
-                    return (int) @fwrite($fh, $chunk);
-                },
-            ]);
-            $ok   = curl_exec($ch);
+            curl_setopt_array($ch, [CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 2, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => self::DOWNLOAD_TIMEOUT, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_NOSIGNAL => true, CURLOPT_USERAGENT => 'SumlyCMS-Mini-Updater/' . Version::CURRENT, CURLOPT_WRITEFUNCTION => static function ($h, $chunk) use ($fh, &$written, $max) {
+                $written += strlen($chunk);
+                if ($written > $max) {
+                    return 0;
+                }
+                return (int) @fwrite($fh, $chunk);
+            }]);
+            $ok = curl_exec($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $err  = (string) curl_error($ch);
+            $err = (string) curl_error($ch);
             /* curl_close() 自 PHP 8.5 起废弃：句柄由 PHP 自动释放 */
             fclose($fh);
             if ($ok === false || $code < 200 || $code >= 300) {
@@ -239,67 +225,69 @@ final class UpdateManager
         }
         return ['ok' => true, 'path' => $dest, 'size' => $expect];
     }
-
     // ==================== 验签与检查 ====================
-
-    private function publicKey(): string
+    private function publicKey()
     {
         $raw = @file_get_contents(__DIR__ . '/update.pub');
-        if ($raw === false) { return ''; }
+        if ($raw === false) {
+            return '';
+        }
         $pk = base64_decode(trim($raw), true);
-        return ($pk !== false && strlen($pk) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) ? $pk : '';
+        return $pk !== false && strlen($pk) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES ? $pk : '';
     }
-
-    public function hasPublicKey(): bool
+    public function hasPublicKey()
     {
         return $this->publicKey() !== '';
     }
-
     /**
      * 检查更新。默认读 24h 缓存（失败也缓存，避免后台每次都等网络）；
      * $force = true 时强制联网（后台「立即检查」按钮 / 安装前复核）。
      */
-    public function check(bool $force = false, int $timeout = 0): array
+    public function check($force = false, $timeout = 0)
     {
         $cachePath = $this->storage('temp/update_check.json');
-        $cache     = $this->readJson($cachePath);
-        $age       = time() - (int) ($cache['checked_at'] ?? 0);
+        $cache = $this->readJson($cachePath);
+        $age = time() - (int) (isset($cache['checked_at']) ? $cache['checked_at'] : 0);
         if (!$force && $age >= 0 && $age < self::CHECK_TTL && isset($cache['result']) && is_array($cache['result'])) {
             $r = $cache['result'];
-            $r['cached']      = true;
-            $r['checked_at']  = (int) $cache['checked_at'];
+            $r['cached'] = true;
+            $r['checked_at'] = (int) $cache['checked_at'];
             return $r;
         }
         $result = $this->remoteCheck($timeout > 0 ? $timeout : self::HTTP_TIMEOUT);
         $this->writeJson($cachePath, ['checked_at' => time(), 'result' => $result]);
-        $result['cached']     = false;
+        $result['cached'] = false;
         $result['checked_at'] = time();
         return $result;
     }
-
     /** 后台静默检查：任何异常都吞掉，绝不阻断后台页面 */
-    public function autoCheck(): array
+    public function autoCheck()
     {
-        try { return $this->check(false, self::AUTO_TIMEOUT); }
-        catch (\Throwable $e) { return $this->fail('AUTOCHECK_EXCEPTION', '自动检查跳过：' . $e->getMessage()); }
+        try {
+            return $this->check(false, self::AUTO_TIMEOUT);
+        } catch (\Throwable $e) {
+            return $this->fail('AUTOCHECK_EXCEPTION', '自动检查跳过：' . $e->getMessage());
+        }
     }
-
-    public function clearCheckCache(): void
+    public function clearCheckCache()
     {
         @unlink($this->storage('temp/update_check.json'));
     }
-
-    private function remoteCheck(int $timeout): array
+    private function remoteCheck($timeout)
     {
         $pk = $this->publicKey();
         if ($pk === '' || !function_exists('sodium_crypto_sign_verify_detached')) {
             return $this->fail('MISSING_PUBLIC_KEY', '本机缺少更新验签公钥或 sodium 扩展，已禁止更新');
         }
         $url = $this->source();
-        $m   = $this->httpGet($url, $timeout, self::MAX_MANIFEST);
-        if (!$m['ok']) { return $this->fail('MANIFEST_FETCH', '无法获取更新清单：' . $m['error']); }
-        $s   = $this->httpGet($url . '.sig', $timeout, self::MAX_SIG);
-        if (!$s['ok']) { return $this->fail('SIGNATURE_FETCH', '无法获取更新签名：' . $s['error']); }
+        $m = $this->httpGet($url, $timeout, self::MAX_MANIFEST);
+        if (!$m['ok']) {
+            return $this->fail('MANIFEST_FETCH', '无法获取更新清单：' . $m['error']);
+        }
+        $s = $this->httpGet($url . '.sig', $timeout, self::MAX_SIG);
+        if (!$s['ok']) {
+            return $this->fail('SIGNATURE_FETCH', '无法获取更新签名：' . $s['error']);
+        }
         $sig = base64_decode(trim($s['body']), true);
         if ($sig === false || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES) {
             return $this->fail('BAD_SIGNATURE_FORMAT', '更新签名格式不合法');
@@ -308,23 +296,26 @@ final class UpdateManager
             return $this->fail('BAD_SIGNATURE', '更新清单验签失败，已拒绝（源可能被篡改或使用了非官方源）');
         }
         $mf = json_decode($m['body'], true);
-        if (!is_array($mf)) { return $this->fail('BAD_MANIFEST', '更新清单不是合法 JSON'); }
-
-        if ((string) ($mf['product'] ?? '') !== Version::PRODUCT) {
+        if (!is_array($mf)) {
+            return $this->fail('BAD_MANIFEST', '更新清单不是合法 JSON');
+        }
+        if ((string) (isset($mf['product']) ? $mf['product'] : '') !== Version::PRODUCT) {
             return $this->fail('BAD_PRODUCT', '更新包产品标识不匹配，已拒绝（这不是 Mini 的更新包）');
         }
-        if ((string) ($mf['channel'] ?? Version::CHANNEL) !== Version::CHANNEL) {
+        if ((string) (isset($mf['channel']) ? $mf['channel'] : Version::CHANNEL) !== Version::CHANNEL) {
             return $this->fail('BAD_CHANNEL', '更新通道不匹配');
         }
-        $latest = (string) ($mf['version'] ?? '');
+        $latest = (string) (isset($mf['version']) ? $mf['version'] : '');
         if (!preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.\-]+)?$/', $latest)) {
             return $this->fail('BAD_VERSION', '更新清单版本号不合法');
         }
-        $pkg = $mf['package'] ?? null;
-        if (!is_array($pkg)) { return $this->fail('BAD_PACKAGE', '更新清单缺少包信息'); }
-        $zipUrl = (string) ($pkg['url'] ?? '');
-        $sha    = strtolower((string) ($pkg['sha256'] ?? ''));
-        $size   = (int) ($pkg['size'] ?? 0);
+        $pkg = isset($mf['package']) ? $mf['package'] : null;
+        if (!is_array($pkg)) {
+            return $this->fail('BAD_PACKAGE', '更新清单缺少包信息');
+        }
+        $zipUrl = (string) (isset($pkg['url']) ? $pkg['url'] : '');
+        $sha = strtolower((string) (isset($pkg['sha256']) ? $pkg['sha256'] : ''));
+        $size = (int) (isset($pkg['size']) ? $pkg['size'] : 0);
         if (!self::safePackageUrl($zipUrl) || !preg_match('/^[a-f0-9]{64}$/', $sha) || $size <= 0 || $size > self::MAX_PACKAGE) {
             return $this->fail('BAD_PACKAGE', '更新包地址或校验值不合法');
         }
@@ -332,178 +323,199 @@ final class UpdateManager
         if (strtolower((string) parse_url($zipUrl, PHP_URL_HOST)) !== strtolower((string) parse_url($url, PHP_URL_HOST))) {
             return $this->fail('PACKAGE_HOST_MISMATCH', '更新包与清单不在同一域名，已拒绝');
         }
-        $minVersion = (string) ($mf['min_version'] ?? '0.0.0');
-        $reqPhp     = (string) ($mf['requires_php'] ?? '8.1');
-        $changelog  = [];
-        foreach ((array) ($mf['changelog'] ?? []) as $line) {
-            if (is_string($line) && trim($line) !== '') { $changelog[] = $line; }
+        $minVersion = (string) (isset($mf['min_version']) ? $mf['min_version'] : '0.0.0');
+        $reqPhp = (string) (isset($mf['requires_php']) ? $mf['requires_php'] : '5.6');
+        $changelog = [];
+        foreach ((array) (isset($mf['changelog']) ? $mf['changelog'] : []) as $line) {
+            if (is_string($line) && trim($line) !== '') {
+                $changelog[] = $line;
+            }
         }
-        return [
-            'ok'          => true,
-            'code'        => '',
-            'error'       => '',
-            'current'     => Version::CURRENT,
-            'latest'      => $latest,
-            'has_update'  => version_compare($latest, Version::CURRENT, '>'),
-            'can_upgrade' => version_compare(Version::CURRENT, $minVersion, '>='),
-            'php_ok'      => version_compare(PHP_VERSION, $reqPhp, '>='),
-            'requires_php'=> $reqPhp,
-            'min_version' => $minVersion,
-            'released_at' => (string) ($mf['released_at'] ?? ''),
-            'notes'       => (string) ($mf['notes'] ?? ''),
-            'changelog'   => $changelog,
-            'source'      => $url,
-            'package'     => ['url' => $zipUrl, 'sha256' => $sha, 'size' => $size],
-        ];
+        return ['ok' => true, 'code' => '', 'error' => '', 'current' => Version::CURRENT, 'latest' => $latest, 'has_update' => version_compare($latest, Version::CURRENT, '>'), 'can_upgrade' => version_compare(Version::CURRENT, $minVersion, '>='), 'php_ok' => version_compare(PHP_VERSION, $reqPhp, '>='), 'requires_php' => $reqPhp, 'min_version' => $minVersion, 'released_at' => (string) (isset($mf['released_at']) ? $mf['released_at'] : ''), 'notes' => (string) (isset($mf['notes']) ? $mf['notes'] : ''), 'changelog' => $changelog, 'source' => $url, 'package' => ['url' => $zipUrl, 'sha256' => $sha, 'size' => $size]];
     }
-
-    private function fail(string $code, string $msg): array
+    private function fail($code, $msg)
     {
-        return [
-            'ok' => false, 'code' => $code, 'error' => $msg,
-            'current' => Version::CURRENT, 'latest' => '', 'has_update' => false,
-            'can_upgrade' => false, 'php_ok' => true, 'changelog' => [], 'package' => [],
-        ];
+        return ['ok' => false, 'code' => $code, 'error' => $msg, 'current' => Version::CURRENT, 'latest' => '', 'has_update' => false, 'can_upgrade' => false, 'php_ok' => true, 'changelog' => [], 'package' => []];
     }
-
     // ==================== 环境自检 ====================
-
-    public function env(): array
+    public function env()
     {
         $items = [];
-        $add = static function (string $label, bool $ok, string $detail) use (&$items): void {
+        $add = static function ($label, $ok, $detail) use (&$items) {
             $items[] = ['label' => $label, 'ok' => $ok, 'detail' => $detail];
         };
-        $add('PHP 版本', version_compare(PHP_VERSION, '8.1', '>='), PHP_VERSION . '（要求 ≥ 8.1）');
+        $add('PHP 版本', version_compare(PHP_VERSION, '5.6', '>='), PHP_VERSION . '（要求 ≥ 5.6）');
         $add('ZipArchive 扩展', class_exists('ZipArchive'), class_exists('ZipArchive') ? '已安装' : '未安装，无法解压更新包');
         $add('cURL 扩展', function_exists('curl_init'), function_exists('curl_init') ? '已安装' : '未安装（降级为 stream，功能受限）');
         $add('Ed25519 验签公钥', $this->hasPublicKey(), $this->hasPublicKey() ? '已内置，验签强制开启' : '缺失，更新已被禁止');
-        foreach (['' => '站点根目录', 'framework' => 'framework/', 'admin' => 'admin/', 'templates' => 'templates/',
-                  'assets' => 'assets/', 'cli' => 'cli/'] as $rel => $label) {
+        foreach (['' => '站点根目录', 'framework' => 'framework/', 'admin' => 'admin/', 'templates' => 'templates/', 'assets' => 'assets/', 'cli' => 'cli/'] as $rel => $label) {
             $p = $rel === '' ? $this->root : $this->root . '/' . $rel;
             $add($label . ' 可写', is_dir($p) && is_writable($p), $p);
         }
         $tmp = $this->storage('temp');
         $add('临时目录可写', is_dir($tmp) && is_writable($tmp), $tmp);
         $base = $this->backupBase();
-        $add('升级备份目录', is_dir($base) && is_writable($base), $base
-            . (str_starts_with($base, $this->root . '/') ? '（站内，受 _bak 拦截保护）' : '（站点根之外）'));
+        $add('升级备份目录', is_dir($base) && is_writable($base), $base . (str_starts_with($base, $this->root . '/') ? '（站内，受 _bak 拦截保护）' : '（站点根之外）'));
         $free = @disk_free_space($this->root);
-        $add('磁盘可用空间', $free !== false && $free > 104857600,
-            $free === false ? '无法读取' : round($free / 1048576) . ' MB（建议 > 100 MB）');
+        $add('磁盘可用空间', $free !== false && $free > 104857600, $free === false ? '无法读取' : round($free / 1048576) . ' MB（建议 > 100 MB）');
         $ok = true;
-        foreach ($items as $i) { if (!$i['ok']) { $ok = false; } }
+        foreach ($items as $i) {
+            if (!$i['ok']) {
+                $ok = false;
+            }
+        }
         return ['ok' => $ok, 'items' => $items, 'backup_dir' => $base];
     }
-
     /** 优先站点根之外的备份目录；不可写时回退站内 _bak_updates/（Guard 会拦截 _bak 段） */
-    private function backupBase(): string
+    private function backupBase()
     {
         $outside = rtrim(Backup::root(), '/\\') . '/updates';
-        if ((is_dir($outside) && is_writable($outside)) || @mkdir($outside, 0775, true)) {
-            if (is_dir($outside) && is_writable($outside)) { return $outside; }
+        if (is_dir($outside) && is_writable($outside) || @mkdir($outside, 0775, true)) {
+            if (is_dir($outside) && is_writable($outside)) {
+                return $outside;
+            }
         }
         $fallback = $this->storage('_bak_updates');
-        if (!is_dir($fallback)) { @mkdir($fallback, 0775, true); }
+        if (!is_dir($fallback)) {
+            @mkdir($fallback, 0775, true);
+        }
         return $fallback;
     }
-
-    private function backupBases(): array
+    private function backupBases()
     {
         $out = [];
         foreach ([rtrim(Backup::root(), '/\\') . '/updates', $this->storage('_bak_updates')] as $b) {
-            if (is_dir($b)) { $out[] = $b; }
+            if (is_dir($b)) {
+                $out[] = $b;
+            }
         }
         return array_values(array_unique($out));
     }
-
     // ==================== ZIP 白名单检查 ====================
-
-    private static function allowedPath(string $name): bool
+    private static function allowedPath($name)
     {
-        foreach (self::ALLOW_PREFIX as $p) { if (str_starts_with($name, $p)) { return true; } }
+        foreach (self::ALLOW_PREFIX as $p) {
+            if (str_starts_with($name, $p)) {
+                return true;
+            }
+        }
         return in_array($name, self::ALLOW_ROOT, true);
     }
-
-    private function inspectZip(string $path): array
+    private function inspectZip($path)
     {
         $zip = new \ZipArchive();
-        if ($zip->open($path) !== true) { return ['ok' => false, 'error' => '更新包不是合法 ZIP']; }
+        if ($zip->open($path) !== true) {
+            return ['ok' => false, 'error' => '更新包不是合法 ZIP'];
+        }
         $files = [];
         $total = 0;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $st = $zip->statIndex($i);
-            if ($st === false) { $zip->close(); return ['ok' => false, 'error' => 'ZIP 索引损坏']; }
+            if ($st === false) {
+                $zip->close();
+                return ['ok' => false, 'error' => 'ZIP 索引损坏'];
+            }
             $name = (string) $st['name'];
-            if (str_ends_with($name, '/')) { continue; }              // 纯目录项
-            if ($name === '' || str_contains($name, "\0") || str_contains($name, '\\') || str_starts_with($name, '/')) {
-                $zip->close(); return ['ok' => false, 'error' => '更新包含非法路径：' . $name];
+            if (str_ends_with($name, '/')) {
+                continue;
+            }
+            // 纯目录项
+            if ($name === '' || str_contains($name, "\x00") || str_contains($name, '\\') || str_starts_with($name, '/')) {
+                $zip->close();
+                return ['ok' => false, 'error' => '更新包含非法路径：' . $name];
             }
             foreach (explode('/', $name) as $seg) {
                 if ($seg === '' || $seg === '.' || $seg === '..' || str_starts_with($seg, '.')) {
-                    $zip->close(); return ['ok' => false, 'error' => '更新包含穿越或隐藏路径：' . $name];
+                    $zip->close();
+                    return ['ok' => false, 'error' => '更新包含穿越或隐藏路径：' . $name];
                 }
             }
             if (!self::allowedPath($name)) {
-                $zip->close(); return ['ok' => false, 'error' => '更新包试图写入非授权路径：' . $name];
+                $zip->close();
+                return ['ok' => false, 'error' => '更新包试图写入非授权路径：' . $name];
             }
-            $opsys = 0; $attr = 0;
-            if ($zip->getExternalAttributesIndex($i, $opsys, $attr)
-                && $opsys === \ZipArchive::OPSYS_UNIX && ((($attr >> 16) & 0170000) === 0120000)) {
-                $zip->close(); return ['ok' => false, 'error' => '更新包含符号链接，已拒绝：' . $name];
+            $opsys = 0;
+            $attr = 0;
+            if ($zip->getExternalAttributesIndex($i, $opsys, $attr) && $opsys === \ZipArchive::OPSYS_UNIX && ($attr >> 16 & 0170000) === 0120000) {
+                $zip->close();
+                return ['ok' => false, 'error' => '更新包含符号链接，已拒绝：' . $name];
             }
-            $sz = (int) ($st['size'] ?? 0);
-            if ($sz > self::MAX_FILE_BYTES) { $zip->close(); return ['ok' => false, 'error' => '单文件超过 8MB：' . $name]; }
+            $sz = (int) (isset($st['size']) ? $st['size'] : 0);
+            if ($sz > self::MAX_FILE_BYTES) {
+                $zip->close();
+                return ['ok' => false, 'error' => '单文件超过 8MB：' . $name];
+            }
             $total += $sz;
-            if ($total > self::MAX_PACKAGE) { $zip->close(); return ['ok' => false, 'error' => '解压后总大小超限']; }
+            if ($total > self::MAX_PACKAGE) {
+                $zip->close();
+                return ['ok' => false, 'error' => '解压后总大小超限'];
+            }
             $files[] = $name;
         }
-        if (count($files) > self::MAX_ENTRIES) { $zip->close(); return ['ok' => false, 'error' => '更新包文件数超限']; }
+        if (count($files) > self::MAX_ENTRIES) {
+            $zip->close();
+            return ['ok' => false, 'error' => '更新包文件数超限'];
+        }
         foreach (self::CRITICAL as $c) {
-            if (!in_array($c, $files, true)) { $zip->close(); return ['ok' => false, 'error' => '更新包缺少关键文件：' . $c]; }
+            if (!in_array($c, $files, true)) {
+                $zip->close();
+                return ['ok' => false, 'error' => '更新包缺少关键文件：' . $c];
+            }
         }
         $zip->close();
         return ['ok' => true, 'files' => $files, 'total_bytes' => $total];
     }
-
-    private static function phpSyntax(string $code): ?string
+    private static function phpSyntax($code)
     {
-        try { token_get_all($code, TOKEN_PARSE); return null; }
-        catch (\Throwable $e) { return $e->getMessage(); }
+        try {
+            token_get_all($code, TOKEN_PARSE);
+            return null;
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
     }
-
-    private function extractStage(string $zipPath, array $files, string $stage): array
+    private function extractStage($zipPath, $files, $stage)
     {
-        if (!is_dir($stage) && !@mkdir($stage, 0775, true)) { return ['ok' => false, 'error' => '无法创建临时解压目录']; }
+        if (!is_dir($stage) && !@mkdir($stage, 0775, true)) {
+            return ['ok' => false, 'error' => '无法创建临时解压目录'];
+        }
         $zip = new \ZipArchive();
-        if ($zip->open($zipPath) !== true) { return ['ok' => false, 'error' => '无法重新打开更新包']; }
+        if ($zip->open($zipPath) !== true) {
+            return ['ok' => false, 'error' => '无法重新打开更新包'];
+        }
         foreach ($files as $name) {
             $dest = $stage . '/' . $name;
-            $dir  = dirname($dest);
+            $dir = dirname($dest);
             if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
-                $zip->close(); return ['ok' => false, 'error' => '无法创建目录：' . $dir];
+                $zip->close();
+                return ['ok' => false, 'error' => '无法创建目录：' . $dir];
             }
             $data = $zip->getFromName($name);
-            if ($data === false) { $zip->close(); return ['ok' => false, 'error' => '读取更新包成员失败：' . $name]; }
+            if ($data === false) {
+                $zip->close();
+                return ['ok' => false, 'error' => '读取更新包成员失败：' . $name];
+            }
             if (str_ends_with(strtolower($name), '.php')) {
                 $err = self::phpSyntax($data);
-                if ($err !== null) { $zip->close(); return ['ok' => false, 'error' => '更新包内 PHP 语法错误：' . $name . ' — ' . $err]; }
+                if ($err !== null) {
+                    $zip->close();
+                    return ['ok' => false, 'error' => '更新包内 PHP 语法错误：' . $name . ' — ' . $err];
+                }
             }
             if (@file_put_contents($dest, $data) === false) {
-                $zip->close(); return ['ok' => false, 'error' => '写入临时目录失败：' . $name];
+                $zip->close();
+                return ['ok' => false, 'error' => '写入临时目录失败：' . $name];
             }
         }
         $zip->close();
         return ['ok' => true];
     }
-
     // ==================== 备份 / 覆盖 / 回滚 ====================
-
-    private function backup(array $files): array
+    private function backup($files)
     {
         $base = $this->backupBase();
         $name = '_bak_update_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3));
-        $dir  = $base . '/' . $name;
+        $dir = $base . '/' . $name;
         if (!@mkdir($dir, 0775, true) && !is_dir($dir)) {
             return ['ok' => false, 'error' => '无法创建升级备份目录：' . $dir];
         }
@@ -513,152 +525,173 @@ final class UpdateManager
             $src = $this->root . '/' . $rel;
             if (is_file($src)) {
                 $dst = $dir . '/' . $rel;
-                $d   = dirname($dst);
+                $d = dirname($dst);
                 if (!is_dir($d) && !@mkdir($d, 0775, true)) {
                     return ['ok' => false, 'error' => '备份目录创建失败：' . $rel, 'dir' => $dir];
                 }
-                if (!@copy($src, $dst)) { return ['ok' => false, 'error' => '备份失败：' . $rel, 'dir' => $dir]; }
+                if (!@copy($src, $dst)) {
+                    return ['ok' => false, 'error' => '备份失败：' . $rel, 'dir' => $dir];
+                }
                 $records[] = ['path' => $rel, 'md5' => (string) @md5_file($src), 'size' => (int) @filesize($src)];
             } else {
                 $created[] = $rel;
             }
         }
         $outside = !str_starts_with($base, $this->root . '/');
-        $this->writeJson($dir . '/manifest.json', [
-            'created_at' => date('c'), 'from_version' => Version::CURRENT,
-            'files' => count($records), 'created' => count($created),
-            'backup_root' => $base, 'outside_webroot' => $outside,
-        ]);
+        $this->writeJson($dir . '/manifest.json', ['created_at' => date('c'), 'from_version' => Version::CURRENT, 'files' => count($records), 'created' => count($created), 'backup_root' => $base, 'outside_webroot' => $outside]);
         $this->writeJson($dir . '/files.json', ['files' => $records, 'created' => $created]);
         return ['ok' => true, 'dir' => $dir, 'name' => $name, 'base' => $base, 'outside_webroot' => $outside];
     }
-
     /** 逐文件覆盖；返回 null 表示成功，否则返回错误说明（由调用方触发回滚） */
-    private function overlay(string $stage, array $files): ?string
+    private function overlay($stage, $files)
     {
         foreach ($files as $rel) {
             $src = $stage . '/' . $rel;
             $dst = $this->root . '/' . $rel;
             $dir = dirname($dst);
-            if (!is_dir($dir) && !@mkdir($dir, 0775, true)) { return '无法创建目录：' . $dir; }
-            $perm = is_file($dst) ? (fileperms($dst) & 0777) : 0644;
-            if (!@copy($src, $dst)) { return '写入失败：' . $rel; }
-            @chmod($dst, $perm ?: 0644);
-            @touch($dst);   // 让 opcache 依据 mtime 重新编译
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+                return '无法创建目录：' . $dir;
+            }
+            $perm = is_file($dst) ? fileperms($dst) & 0777 : 0644;
+            if (!@copy($src, $dst)) {
+                return '写入失败：' . $rel;
+            }
+            @chmod($dst, $perm ? $perm : 0644);
+            @touch($dst);
+            // 让 opcache 依据 mtime 重新编译
         }
         return null;
     }
-
-    private function restore(string $dir): array
+    private function restore($dir)
     {
         $meta = $this->readJson($dir . '/files.json');
-        $list = (array) ($meta['files'] ?? []);
-        if ($list === []) { return ['ok' => false, 'error' => '备份清单缺失或为空']; }
+        $list = (array) (isset($meta['files']) ? $meta['files'] : []);
+        if ($list === []) {
+            return ['ok' => false, 'error' => '备份清单缺失或为空'];
+        }
         foreach ($list as $rec) {
-            $rel = (string) (is_array($rec) ? ($rec['path'] ?? '') : '');
-            if ($rel === '' || !self::allowedPath($rel)) { continue; }
+            $rel = (string) (is_array($rec) ? isset($rec['path']) ? $rec['path'] : '' : '');
+            if ($rel === '' || !self::allowedPath($rel)) {
+                continue;
+            }
             $src = $dir . '/' . $rel;
             $dst = $this->root . '/' . $rel;
-            if (!is_file($src)) { return ['ok' => false, 'error' => '备份文件缺失：' . $rel]; }
-            if (!@copy($src, $dst)) { return ['ok' => false, 'error' => '回滚写入失败：' . $rel]; }
+            if (!is_file($src)) {
+                return ['ok' => false, 'error' => '备份文件缺失：' . $rel];
+            }
+            if (!@copy($src, $dst)) {
+                return ['ok' => false, 'error' => '回滚写入失败：' . $rel];
+            }
             @touch($dst);
         }
         $this->afterWrite();
         return ['ok' => true, 'files' => count($list)];
     }
-
-    private function afterWrite(): void
+    private function afterWrite()
     {
-        try { Cache::clear(); } catch (\Throwable $e) { /* 缓存清理失败不阻断更新 */ }
-        if (function_exists('opcache_reset')) { @opcache_reset(); }
+        try {
+            Cache::clear();
+        } catch (\Throwable $e) {
+            /* 缓存清理失败不阻断更新 */
+        }
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
     }
-
     /** 只清理 storage/temp 下本更新器自己创建的工作目录 */
-    private function cleanup(string $work): void
+    private function cleanup($work)
     {
         $tmp = realpath($this->storage('temp'));
         $real = realpath($work);
-        if ($tmp === false || $real === false || !str_starts_with($real, $tmp . '/')
-            || !str_contains(basename($real), '_update_work_')) { return; }
-        $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($real, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST
-        );
+        if ($tmp === false || $real === false || !str_starts_with($real, $tmp . '/') || !str_contains(basename($real), '_update_work_')) {
+            return;
+        }
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($real, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
         foreach ($it as $f) {
-            if ($f->isDir()) { @rmdir($f->getPathname()); } else { @unlink($f->getPathname()); }
+            if ($f->isDir()) {
+                @rmdir($f->getPathname());
+            } else {
+                @unlink($f->getPathname());
+            }
         }
         @rmdir($real);
     }
-
     // ==================== 主流程 ====================
-
     /**
      * 执行更新。调用方（后台）负责在调用前校验商业授权。
      * 任何失败都返回结构化结果；写入失败自动回滚。
      */
-    public function apply(): array
+    public function apply()
     {
         try {
             $env = $this->env();
-            if (!$env['ok']) { return ['ok' => false, 'code' => 'ENV_FAILED', 'error' => '环境自检未通过，请先处理下方未通过项']; }
-
+            if (!$env['ok']) {
+                return ['ok' => false, 'code' => 'ENV_FAILED', 'error' => '环境自检未通过，请先处理下方未通过项'];
+            }
             $chk = $this->check(true);
-            if (!$chk['ok'])          { return ['ok' => false, 'code' => $chk['code'] ?? 'CHECK_FAILED', 'error' => '检查更新失败：' . ($chk['error'] ?? '')]; }
-            if (!$chk['has_update'])  { return ['ok' => false, 'code' => 'NO_UPDATE', 'error' => '当前已是最新版本']; }
-            if (!$chk['can_upgrade']) { return ['ok' => false, 'code' => 'MIN_VERSION', 'error' => '当前版本过低，请先手动升级到 ' . $chk['min_version']]; }
-            if (!$chk['php_ok'])      { return ['ok' => false, 'code' => 'PHP_TOO_OLD', 'error' => 'PHP 版本需 ≥ ' . $chk['requires_php']]; }
-
-            $work  = $this->storage('temp/_update_work_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)));
-            if (!@mkdir($work, 0775, true)) { return ['ok' => false, 'code' => 'WORKDIR', 'error' => '无法创建临时工作目录']; }
+            if (!$chk['ok']) {
+                return ['ok' => false, 'code' => isset($chk['code']) ? $chk['code'] : 'CHECK_FAILED', 'error' => '检查更新失败：' . (isset($chk['error']) ? $chk['error'] : '')];
+            }
+            if (!$chk['has_update']) {
+                return ['ok' => false, 'code' => 'NO_UPDATE', 'error' => '当前已是最新版本'];
+            }
+            if (!$chk['can_upgrade']) {
+                return ['ok' => false, 'code' => 'MIN_VERSION', 'error' => '当前版本过低，请先手动升级到 ' . $chk['min_version']];
+            }
+            if (!$chk['php_ok']) {
+                return ['ok' => false, 'code' => 'PHP_TOO_OLD', 'error' => 'PHP 版本需 ≥ ' . $chk['requires_php']];
+            }
+            $work = $this->storage('temp/_update_work_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)));
+            if (!@mkdir($work, 0775, true)) {
+                return ['ok' => false, 'code' => 'WORKDIR', 'error' => '无法创建临时工作目录'];
+            }
             $zipPath = $work . '/package.zip';
-            $stage   = $work . '/stage';
-
+            $stage = $work . '/stage';
             $dl = $this->httpDownload($chk['package'], $zipPath);
-            if (!$dl['ok']) { $this->cleanup($work); return $dl; }
+            if (!$dl['ok']) {
+                $this->cleanup($work);
+                return $dl;
+            }
             $ins = $this->inspectZip($zipPath);
-            if (!$ins['ok']) { $this->cleanup($work); return $ins; }
-            $ex  = $this->extractStage($zipPath, $ins['files'], $stage);
-            if (!$ex['ok'])  { $this->cleanup($work); return $ex; }
-
+            if (!$ins['ok']) {
+                $this->cleanup($work);
+                return $ins;
+            }
+            $ex = $this->extractStage($zipPath, $ins['files'], $stage);
+            if (!$ex['ok']) {
+                $this->cleanup($work);
+                return $ex;
+            }
             $bk = $this->backup($ins['files']);
-            if (!$bk['ok'])  { $this->cleanup($work); return $bk; }
-
+            if (!$bk['ok']) {
+                $this->cleanup($work);
+                return $bk;
+            }
             $err = $this->overlay($stage, $ins['files']);
             if ($err !== null) {
                 $rb = $this->restore($bk['dir']);
                 $this->cleanup($work);
-                return ['ok' => false, 'code' => 'OVERLAY_FAILED', 'error' => '写入失败，已自动回滚：' . $err,
-                        'rolled_back' => $rb['ok'], 'backup' => $bk['name']];
+                return ['ok' => false, 'code' => 'OVERLAY_FAILED', 'error' => '写入失败，已自动回滚：' . $err, 'rolled_back' => $rb['ok'], 'backup' => $bk['name']];
             }
             foreach (self::CRITICAL as $c) {
                 $p = $this->root . '/' . $c;
                 if (!is_file($p) || (int) @filesize($p) < 10) {
                     $rb = $this->restore($bk['dir']);
                     $this->cleanup($work);
-                    return ['ok' => false, 'code' => 'VERIFY_FAILED', 'error' => '关键文件校验失败，已自动回滚：' . $c,
-                            'rolled_back' => $rb['ok'], 'backup' => $bk['name']];
+                    return ['ok' => false, 'code' => 'VERIFY_FAILED', 'error' => '关键文件校验失败，已自动回滚：' . $c, 'rolled_back' => $rb['ok'], 'backup' => $bk['name']];
                 }
             }
-
             $this->afterWrite();
-            $this->writeJson($this->storage('temp/update_last.json'), [
-                'ok' => true, 'at' => date('c'),
-                'from' => $chk['current'], 'to' => $chk['latest'],
-                'files' => count($ins['files']), 'backup' => $bk['name'],
-                'backup_dir' => $bk['base'], 'outside_webroot' => $bk['outside_webroot'],
-            ]);
+            $this->writeJson($this->storage('temp/update_last.json'), ['ok' => true, 'at' => date('c'), 'from' => $chk['current'], 'to' => $chk['latest'], 'files' => count($ins['files']), 'backup' => $bk['name'], 'backup_dir' => $bk['base'], 'outside_webroot' => $bk['outside_webroot']]);
             $this->clearCheckCache();
             $this->cleanup($work);
-            return ['ok' => true, 'from' => $chk['current'], 'to' => $chk['latest'],
-                    'files' => count($ins['files']), 'backup' => $bk['name'],
-                    'backup_dir' => $bk['base'], 'outside_webroot' => $bk['outside_webroot']];
+            return ['ok' => true, 'from' => $chk['current'], 'to' => $chk['latest'], 'files' => count($ins['files']), 'backup' => $bk['name'], 'backup_dir' => $bk['base'], 'outside_webroot' => $bk['outside_webroot']];
         } catch (\Throwable $e) {
             return ['ok' => false, 'code' => 'EXCEPTION', 'error' => '更新异常：' . $e->getMessage()];
         }
     }
-
     /** 回滚到某次升级备份（只恢复被覆盖过的文件，不删除后来新增的文件） */
-    public function rollback(string $name): array
+    public function rollback($name)
     {
         $name = basename(trim($name));
         if (!preg_match('/^_bak_update_[A-Za-z0-9_]+$/', $name)) {
@@ -670,10 +703,7 @@ final class UpdateManager
                 $r = $this->restore($dir);
                 if ($r['ok']) {
                     $r['name'] = $name;
-                    $this->writeJson($this->storage('temp/update_last.json'), [
-                        'ok' => false, 'at' => date('c'), 'action' => 'rollback',
-                        'backup' => $name, 'files' => $r['files'],
-                    ]);
+                    $this->writeJson($this->storage('temp/update_last.json'), ['ok' => false, 'at' => date('c'), 'action' => 'rollback', 'backup' => $name, 'files' => $r['files']]);
                     $this->clearCheckCache();
                 }
                 return $r;
@@ -681,27 +711,21 @@ final class UpdateManager
         }
         return ['ok' => false, 'error' => '找不到该升级备份'];
     }
-
-    public function history(): array
+    public function history()
     {
         $out = [];
         foreach ($this->backupBases() as $base) {
-            foreach (glob($base . '/_bak_update_*', GLOB_ONLYDIR) ?: [] as $dir) {
+            foreach (glob($base . '/_bak_update_*', GLOB_ONLYDIR) ? glob($base . '/_bak_update_*', GLOB_ONLYDIR) : [] as $dir) {
                 $m = $this->readJson($dir . '/manifest.json');
-                $out[] = [
-                    'name' => basename($dir), 'dir' => $dir,
-                    'created_at' => (string) ($m['created_at'] ?? ''),
-                    'from_version' => (string) ($m['from_version'] ?? ''),
-                    'files' => (int) ($m['files'] ?? 0),
-                    'outside_webroot' => (bool) ($m['outside_webroot'] ?? false),
-                ];
+                $out[] = ['name' => basename($dir), 'dir' => $dir, 'created_at' => (string) (isset($m['created_at']) ? $m['created_at'] : ''), 'from_version' => (string) (isset($m['from_version']) ? $m['from_version'] : ''), 'files' => (int) (isset($m['files']) ? $m['files'] : 0), 'outside_webroot' => (bool) (isset($m['outside_webroot']) ? $m['outside_webroot'] : false)];
             }
         }
-        usort($out, static fn(array $a, array $b): int => strcmp((string) $b['name'], (string) $a['name']));
+        usort($out, static function ($a, $b) {
+            return strcmp((string) $b['name'], (string) $a['name']);
+        });
         return array_slice($out, 0, 20);
     }
-
-    public function lastApply(): array
+    public function lastApply()
     {
         return $this->readJson($this->storage('temp/update_last.json'));
     }

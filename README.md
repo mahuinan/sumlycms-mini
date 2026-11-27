@@ -10,7 +10,8 @@
 
 ## 环境要求
 
-- PHP 8.0+（仅需 cURL 扩展；ZipArchive 用于打包备份/静态包，可选）
+- PHP 5.6+（必需 cURL、mbstring、json 扩展；ZipArchive 用于打包备份/静态包，可选）
+- Sodium 扩展（PHP 7.2+ 内置）：商业授权码的签名校验需要它。缺少时站点照常运行，授权状态显示为「授权不可用」；如需启用商业功能，请升级到 PHP 7.2 以上或自行安装 sodium 扩展
 - 无 Composer、无前端构建、无 jQuery/Vue/React 本地依赖
 - 前台：纯本地 CSS（`assets/css/main.css`，GEO 知识库风格，零外部依赖、断网照样完整显示）
 - 后台：极简本地样式（`admin/assets/admin.css`，无需 CDN）
@@ -123,7 +124,7 @@ AI 密钥留空即纯手动模式：AI 按钮灰显，内容编辑、前台展�
 
 ## 任意 PHP 环境部署（不限操作系统 / Web 服务器）
 
-系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行 PHP 8.0+ 就能用**，包含
+系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行 PHP 5.6+ 就能用**，包含
 `php -S` 内置服务器、Apache、IIS、Lighttpd、CGI/FastCGI、CLI，甚至 Windows / macOS。
 
 ### 选哪种方式

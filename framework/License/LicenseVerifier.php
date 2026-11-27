@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini\License;
 
@@ -10,37 +9,24 @@ namespace Mini\License;
 final class LicenseVerifier
 {
     /** 与服务端 SigningService::SIGNED_FIELDS 必须完全一致 */
-    private const SIGNED_FIELDS = [
-        'license_id','product','license_type','licensed_domain',
-        'include_www','include_subdomains','max_subdomains','max_installations',
-        'issued_at','expires_at','status','features','version_permissions',
-        'grace_days','key_id',
-    ];
-
-    public static function available(): bool
+    const SIGNED_FIELDS = ['license_id', 'product', 'license_type', 'licensed_domain', 'include_www', 'include_subdomains', 'max_subdomains', 'max_installations', 'issued_at', 'expires_at', 'status', 'features', 'version_permissions', 'grace_days', 'key_id'];
+    public static function available()
     {
-        return function_exists('sodium_crypto_sign_verify_detached')
-            && function_exists('sodium_crypto_sign_detached')
-            && defined('SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES');
+        return function_exists('sodium_crypto_sign_verify_detached') && function_exists('sodium_crypto_sign_detached') && defined('SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES');
     }
-
     /** @return array{public:string,secret:string} base64 raw key */
-    public static function generateKeyPair(): array
+    public static function generateKeyPair()
     {
         self::assertSodium();
         $pair = sodium_crypto_sign_keypair();
-        return [
-            'public' => base64_encode(sodium_crypto_sign_publickey($pair)),
-            'secret' => base64_encode(sodium_crypto_sign_secretkey($pair)),
-        ];
+        return ['public' => base64_encode(sodium_crypto_sign_publickey($pair)), 'secret' => base64_encode(sodium_crypto_sign_secretkey($pair))];
     }
-
     /** 验证许可证签名；公钥按 key_id 从 license_keys.json 取 */
-    public static function verifyLicense(array $license, string $publicKeyBase64): bool
+    public static function verifyLicense($license, $publicKeyBase64)
     {
         self::assertSodium();
-        $kid = (string) ($license['key_id'] ?? '');
-        $sigB64 = (string) ($license['signature'] ?? '');
+        $kid = (string) (isset($license['key_id']) ? $license['key_id'] : '');
+        $sigB64 = (string) (isset($license['signature']) ? $license['signature'] : '');
         if ($kid === '' || $sigB64 === '' || $publicKeyBase64 === '') {
             return false;
         }
@@ -51,16 +37,15 @@ final class LicenseVerifier
         }
         return sodium_crypto_sign_verify_detached($sig, self::canonical($license), $pub);
     }
-
     /**
      * 验证 sync/status 响应签名。
      * 服务端 signResponse 后由入口追加 request_id，因此验签时必须忽略 request_id。
      */
-    public static function verifyResponse(array $resp, string $publicKeyBase64): bool
+    public static function verifyResponse($resp, $publicKeyBase64)
     {
         self::assertSodium();
-        $kid = (string) ($resp['key_id'] ?? '');
-        $sigB64 = (string) ($resp['signature'] ?? '');
+        $kid = (string) (isset($resp['key_id']) ? $resp['key_id'] : '');
+        $sigB64 = (string) (isset($resp['signature']) ? $resp['signature'] : '');
         if ($kid === '' || $sigB64 === '' || $publicKeyBase64 === '') {
             return false;
         }
@@ -71,9 +56,8 @@ final class LicenseVerifier
         }
         return sodium_crypto_sign_verify_detached($sig, self::responseCanonical($resp), $pub);
     }
-
     /** 安装实例请求签名（供 sync 请求使用），与服务端 installationCanonical 一致 */
-    public static function signInstallation(array $request, string $secretKeyBase64): string
+    public static function signInstallation($request, $secretKeyBase64)
     {
         self::assertSodium();
         $secret = base64_decode($secretKeyBase64, true);
@@ -82,13 +66,12 @@ final class LicenseVerifier
         }
         return base64_encode(sodium_crypto_sign_detached(self::installationCanonical($request), $secret));
     }
-
     /** 许可证规范化签名串：字段白名单 + ksort + 固定类型转换 */
-    public static function canonical(array $payload): string
+    public static function canonical($payload)
     {
         $p = [];
         foreach (self::SIGNED_FIELDS as $f) {
-            $v = $payload[$f] ?? null;
+            $v = isset($payload[$f]) ? $payload[$f] : null;
             if (is_bool($v)) {
                 $v = $v ? '1' : '0';
             } elseif ($v === null) {
@@ -117,9 +100,8 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
-
     /** 与服务端 SigningService::signResponse 的规范化算法一致 */
-    public static function responseCanonical(array $resp): string
+    public static function responseCanonical($resp)
     {
         $r = $resp;
         // request_id 由 API 入口签名后追加，http 由客户端解析时追加，均不参与验签
@@ -138,14 +120,13 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
-
     /** 与服务端 LicenseServiceV2::installationCanonical 一致 */
-    public static function installationCanonical(array $in): string
+    public static function installationCanonical($in)
     {
-        $keys = ['license_id','installation_id','licensed_domain','current_host','timestamp','nonce'];
+        $keys = ['license_id', 'installation_id', 'licensed_domain', 'current_host', 'timestamp', 'nonce'];
         $p = [];
         foreach ($keys as $k) {
-            $p[$k] = (string) ($in[$k] ?? '');
+            $p[$k] = (string) (isset($in[$k]) ? $in[$k] : '');
         }
         ksort($p, SORT_STRING);
         $parts = [];
@@ -154,16 +135,14 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
-
-    private static function json($v): string
+    private static function json($v)
     {
         return (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     }
-
-    private static function assertSodium(): void
+    private static function assertSodium()
     {
         if (!self::available()) {
-            throw new \RuntimeException('当前 PHP 环境缺少 Sodium 扩展，无法校验授权');
+            throw new UnavailableException('当前 PHP 环境缺少 Sodium 扩展（PHP 7.2+ 才内置），无法校验授权');
         }
     }
 }

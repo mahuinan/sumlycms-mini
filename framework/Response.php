@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -15,57 +14,48 @@ namespace Mini;
  */
 final class Response
 {
+    /** @var int HTTP 状态码 */
+    public $status = 200;
+    /** @var string 响应体 */
+    public $body = '';
+    /** @var array<string,string> 响应头 */
+    public $headers = [];
     /** @param array<string,string> $headers */
-    public function __construct(
-        public readonly int $status = 200,
-        public readonly string $body = '',
-        public readonly array $headers = []
-    ) {
+    public function __construct($status = 200, $body = '', $headers = [])
+    {
+        $this->status = $status;
+        $this->body = $body;
+        $this->headers = $headers;
     }
-
     /** HTML 响应 */
-    public static function html(string $body, int $status = 200, array $headers = []): self
+    public static function html($body, $status = 200, $headers = [])
     {
-        return new self($status, $body, $headers + [
-            'Content-Type' => 'text/html; charset=utf-8',
-        ]);
+        return new self($status, $body, $headers + ['Content-Type' => 'text/html; charset=utf-8']);
     }
-
     /** 纯文本响应 */
-    public static function text(string $body, string $type = 'text/plain', int $status = 200, array $headers = []): self
+    public static function text($body, $type = 'text/plain', $status = 200, $headers = [])
     {
-        return new self($status, $body, $headers + [
-            'Content-Type' => $type . '; charset=utf-8',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return new self($status, $body, $headers + ['Content-Type' => $type . '; charset=utf-8', 'X-Content-Type-Options' => 'nosniff']);
     }
-
     /** JSON 响应 */
-    public static function json(string $body, int $status = 200, array $headers = []): self
+    public static function json($body, $status = 200, $headers = [])
     {
-        return new self($status, $body, $headers + [
-            'Content-Type' => 'application/json; charset=utf-8',
-        ]);
+        return new self($status, $body, $headers + ['Content-Type' => 'application/json; charset=utf-8']);
     }
-
     /** 重定向响应 */
-    public static function redirect(string $location, int $status = 302): self
+    public static function redirect($location, $status = 302)
     {
-        return new self($status, '', [
-            'Location' => $location,
-        ]);
+        return new self($status, '', ['Location' => $location]);
     }
-
     /** 追加响应头（返回新实例） */
-    public function withHeader(string $name, string $value): self
+    public function withHeader($name, $value)
     {
         $headers = $this->headers;
         $headers[$name] = $value;
         return new self($this->status, $this->body, $headers);
     }
-
     /** 发送响应（CLI 下只输出 body） */
-    public function send(): void
+    public function send()
     {
         Env::send($this);
     }

@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -22,53 +21,55 @@ namespace Mini;
 final class InternalLink
 {
     /** 前台「相关推荐」最多条数 */
-    public const RELATED_LIMIT = 5;
-
+    const RELATED_LIMIT = 5;
     /** 后台「相关页面建议」最多条数 */
-    public const SUGGEST_LIMIT = 8;
-
+    const SUGGEST_LIMIT = 8;
     /** 人工确认关联持久化文件（B10）；仅用户确认后写入，关键词建议不自动落库 */
-    private const RELATIONS_FILE = 'relations.json';
-
+    const RELATIONS_FILE = 'relations.json';
     /** 关键词最小长度（中文按字，拉丁按字符） */
-    private const MIN_TERM_LEN = 2;
-
+    const MIN_TERM_LEN = 2;
     /** 关键词前缀收窄的最小长度 */
-    private const MIN_PREFIX_LEN = 4;
-
+    const MIN_PREFIX_LEN = 4;
     // ==================== 路径 ====================
-
     /**
      * 页面路径（与 Router::entryPath 同源；Router 已改为委托本方法）。
      * 与原实现逐分支一致：home→''、contact→'contact'、faq→'faq'、product/service/case/article→类型前缀，
      * page→'page/{slug}'（slug=contact 时规范化为 'contact'）。
      */
-    public static function pathFor(array $entry): string
+    public static function pathFor($entry)
     {
-        $slug = (string) ($entry['slug'] ?? '');
-        switch ((string) ($entry['type'] ?? '')) {
-            case 'home':    return '';
-            case 'contact': return 'contact';
-            case 'faq':     return 'faq';
-            case 'product': return 'product/' . $slug;
-            case 'service': return 'service/' . $slug;
-            case 'case':    return 'case/' . $slug;
-            case 'article': return 'article/' . $slug;
+        $slug = (string) (isset($entry['slug']) ? $entry['slug'] : '');
+        switch ((string) (isset($entry['type']) ? $entry['type'] : '')) {
+            case 'home':
+                return '';
+            case 'contact':
+                return 'contact';
+            case 'faq':
+                return 'faq';
+            case 'product':
+                return 'product/' . $slug;
+            case 'service':
+                return 'service/' . $slug;
+            case 'case':
+                return 'case/' . $slug;
+            case 'article':
+                return 'article/' . $slug;
             // 单页 contact 规范路由是 /contact（resolve 特判），而非 /page/contact
-            case 'page':    return $slug === 'contact' ? 'contact' : 'page/' . $slug;
-            default:        return 'page/' . $slug;
+            case 'page':
+                return $slug === 'contact' ? 'contact' : 'page/' . $slug;
+            default:
+                return 'page/' . $slug;
         }
     }
-
     /**
      * 页面路径别名集合（内链匹配用）。
      * /about 与 /page/about 视为同一页；首页额外接受 /index.php 与 /。
      */
-    public static function pathAliases(array $entry): array
+    public static function pathAliases($entry)
     {
         $path = self::pathFor($entry);
-        $slug = (string) ($entry['slug'] ?? '');
-        $type = (string) ($entry['type'] ?? '');
+        $slug = (string) (isset($entry['slug']) ? $entry['slug'] : '');
+        $type = (string) (isset($entry['type']) ? $entry['type'] : '');
         $set = [$path];
         if ($slug !== '' && !in_array($slug, $set, true)) {
             $set[] = $slug;
@@ -85,18 +86,17 @@ final class InternalLink
         }
         return array_values(array_unique($set));
     }
-
     /**
      * 归一化链接地址 → 站内路径（用于内链匹配）。
      * 去查询串/锚点、去站点子目录前缀、去 .html 后缀、去首尾斜杠；外链返回空串。
      */
-    public static function normalizeHref(string $href, string $base = ''): string
+    public static function normalizeHref($href, $base = '')
     {
         $h = trim($href);
         if ($h === '') {
             return '';
         }
-        $h = (string) (preg_replace('/[?#].*$/', '', $h) ?? $h);
+        $h = (string) (($__cg56_1 = preg_replace('/[?#].*$/', '', $h)) !== null ? $__cg56_1 : $h);
         if ($h === '') {
             return '';
         }
@@ -112,12 +112,10 @@ final class InternalLink
             }
         }
         $h = ltrim($h, '/');
-        $h = (string) (preg_replace('#\.html?$#i', '', $h) ?? $h);
+        $h = (string) (($__cg56_2 = preg_replace('#\.html?$#i', '', $h)) !== null ? $__cg56_2 : $h);
         return rtrim($h, '/');
     }
-
     // ==================== 关键词建议 ====================
-
     /**
      * 扫描正文关键词 → 匹配站内其它页面 → 返回可一键插入的链接建议。
      *
@@ -127,7 +125,7 @@ final class InternalLink
      *
      * @return array 每项：file/title/type/path/keyword/count/score/linked
      */
-    public static function suggestions(string $body, array $index, string $currentFile = ''): array
+    public static function suggestions($body, $index, $currentFile = '')
     {
         if (trim($body) === '' || !$index) {
             return [];
@@ -136,18 +134,16 @@ final class InternalLink
         $linked = self::linkedPaths($body);
         $stop = self::stopWords();
         $out = [];
-
         foreach ($index as $en) {
-            $file = (string) ($en['file'] ?? '');
-            if ($file === '' || ($currentFile !== '' && $file === $currentFile)) {
+            $file = (string) (isset($en['file']) ? $en['file'] : '');
+            if ($file === '' || $currentFile !== '' && $file === $currentFile) {
                 continue;
             }
-            $type = (string) ($en['type'] ?? '');
+            $type = (string) (isset($en['type']) ? $en['type'] : '');
             // 首页与 FAQ 不作为内链目标（无独立商业价值 / 避免噪声）
             if ($type === 'home' || $type === 'faq') {
                 continue;
             }
-
             $bestKw = '';
             $bestTotal = 0;
             $bestInsert = 0;
@@ -168,49 +164,33 @@ final class InternalLink
             if ($bestKw === '') {
                 continue;
             }
-
             $path = self::pathFor($en);
-            $slug = (string) ($en['slug'] ?? '');
-            $isLinked = in_array($path, $linked, true) || ($slug !== '' && in_array($slug, $linked, true));
+            $slug = (string) (isset($en['slug']) ? $en['slug'] : '');
+            $isLinked = in_array($path, $linked, true) || $slug !== '' && in_array($slug, $linked, true);
             // 关键词只出现在「指向其它页面的链接」内部 → 无处可插（避免嵌套 a 标签），跳过
             if ($bestInsert === 0 && !$isLinked) {
                 continue;
             }
-            $out[] = [
-                'file'    => $file,
-                'title'   => (string) ($en['title'] ?? ''),
-                'type'    => $type,
-                'path'    => $path,
-                'keyword' => $bestKw,
-                'count'   => $bestInsert,
-                'total'   => $bestTotal,
-                'score'   => $bestScore,
-                'linked'  => $isLinked,
-            ];
+            $out[] = ['file' => $file, 'title' => (string) (isset($en['title']) ? $en['title'] : ''), 'type' => $type, 'path' => $path, 'keyword' => $bestKw, 'count' => $bestInsert, 'total' => $bestTotal, 'score' => $bestScore, 'linked' => $isLinked];
         }
-
-        usort($out, static function (array $a, array $b): int {
-            return ($b['score'] <=> $a['score'])
-                ?: ($b['count'] <=> $a['count'])
-                ?: strcmp((string) $a['file'], (string) $b['file']);
+        usort($out, static function ($a, $b) {
+            return (($b['score'] === $a['score'] ? 0 : ($b['score'] < $a['score'] ? -1 : 1)) ? $b['score'] === $a['score'] ? 0 : ($b['score'] < $a['score'] ? -1 : 1) : ($b['count'] === $a['count'] ? 0 : ($b['count'] < $a['count'] ? -1 : 1))) ? ($b['score'] === $a['score'] ? 0 : ($b['score'] < $a['score'] ? -1 : 1)) ? $b['score'] === $a['score'] ? 0 : ($b['score'] < $a['score'] ? -1 : 1) : ($b['count'] === $a['count'] ? 0 : ($b['count'] < $a['count'] ? -1 : 1)) : strcmp((string) $a['file'], (string) $b['file']);
         });
-
         return array_slice($out, 0, self::SUGGEST_LIMIT);
     }
-
     /**
      * 反向内链：扫描站内其它页面，找出已指向当前页的链接。
      *
      * @return array 每项：file/title/path/count
      */
-    public static function inbound(string $file, array $index): array
+    public static function inbound($file, $index)
     {
         if ($file === '' || !$index) {
             return [];
         }
         $self = null;
         foreach ($index as $en) {
-            if ((string) ($en['file'] ?? '') === $file) {
+            if ((string) (isset($en['file']) ? $en['file'] : '') === $file) {
                 $self = $en;
                 break;
             }
@@ -220,9 +200,8 @@ final class InternalLink
         }
         $aliases = self::pathAliases($self);
         $out = [];
-
         foreach ($index as $en) {
-            $f = (string) ($en['file'] ?? '');
+            $f = (string) (isset($en['file']) ? $en['file'] : '');
             if ($f === '' || $f === $file) {
                 continue;
             }
@@ -238,27 +217,22 @@ final class InternalLink
                 }
             }
             if ($count > 0) {
-                $out[] = [
-                    'file'  => $f,
-                    'title' => (string) ($en['title'] ?? ''),
-                    'path'  => self::pathFor($en),
-                    'count' => $count,
-                ];
+                $out[] = ['file' => $f, 'title' => (string) (isset($en['title']) ? $en['title'] : ''), 'path' => self::pathFor($en), 'count' => $count];
             }
         }
-
-        usort($out, static fn(array $a, array $b): int => $b['count'] <=> $a['count']);
+        usort($out, static function ($a, $b) {
+            return $b['count'] === $a['count'] ? 0 : ($b['count'] < $a['count'] ? -1 : 1);
+        });
         return $out;
     }
-
     /**
      * 前台「相关推荐」：按 tags 匹配同标签页面，最多 $limit 条。
      * 无标签 / 无匹配时返回空数组（调用方据此不输出任何区块）。
      */
-    public static function relatedByTags(array $meta, array $index, int $limit = self::RELATED_LIMIT): array
+    public static function relatedByTags($meta, $index, $limit = self::RELATED_LIMIT)
     {
         $tags = [];
-        foreach ((array) ($meta['tags'] ?? []) as $t) {
+        foreach ((array) (isset($meta['tags']) ? $meta['tags'] : []) as $t) {
             $t = trim((string) $t);
             if ($t !== '') {
                 $tags[] = $t;
@@ -267,13 +241,12 @@ final class InternalLink
         if (!$tags || !$index) {
             return [];
         }
-        $slug = (string) ($meta['slug'] ?? '');
-        $type = (string) ($meta['type'] ?? '');
+        $slug = (string) (isset($meta['slug']) ? $meta['slug'] : '');
+        $type = (string) (isset($meta['type']) ? $meta['type'] : '');
         $out = [];
-
         foreach ($index as $en) {
-            $eType = (string) ($en['type'] ?? '');
-            $eSlug = (string) ($en['slug'] ?? '');
+            $eType = (string) (isset($en['type']) ? $en['type'] : '');
+            $eSlug = (string) (isset($en['slug']) ? $en['slug'] : '');
             if ($eType === 'home') {
                 continue;
             }
@@ -281,38 +254,24 @@ final class InternalLink
             if ($slug !== '' && $eSlug === $slug && $eType === $type) {
                 continue;
             }
-            $eTags = array_map('strval', (array) ($en['tags'] ?? []));
+            $eTags = array_map('strval', (array) (isset($en['tags']) ? $en['tags'] : []));
             $shared = array_values(array_intersect($tags, $eTags));
             if (!$shared) {
                 continue;
             }
-            $out[] = [
-                'title'   => (string) ($en['title'] ?? ''),
-                'summary' => (string) ($en['summary'] ?? ''),
-                'path'    => self::pathFor($en),
-                'type'    => $eType,
-                'tags'    => $eTags,
-                'shared'  => $shared,
-                '_mtime'  => (int) ($en['mtime'] ?? 0),
-            ];
+            $out[] = ['title' => (string) (isset($en['title']) ? $en['title'] : ''), 'summary' => (string) (isset($en['summary']) ? $en['summary'] : ''), 'path' => self::pathFor($en), 'type' => $eType, 'tags' => $eTags, 'shared' => $shared, '_mtime' => (int) (isset($en['mtime']) ? $en['mtime'] : 0)];
         }
-
-        usort($out, static function (array $a, array $b): int {
-            return (count($b['shared']) <=> count($a['shared']))
-                ?: ($b['_mtime'] <=> $a['_mtime']);
+        usort($out, static function ($a, $b) {
+            return (($__sp56_a_3 = count($b['shared'])) === ($__sp56_b_4 = count($a['shared'])) ? 0 : ($__sp56_a_3 < $__sp56_b_4 ? -1 : 1)) ? ($__sp56_a_3 = count($b['shared'])) === ($__sp56_b_4 = count($a['shared'])) ? 0 : ($__sp56_a_3 < $__sp56_b_4 ? -1 : 1) : ($b['_mtime'] === $a['_mtime'] ? 0 : ($b['_mtime'] < $a['_mtime'] ? -1 : 1));
         });
-
         $out = array_slice($out, 0, max(0, $limit));
         foreach ($out as &$it) {
             unset($it['_mtime']);
         }
         unset($it);
-
         return $out;
     }
-
     // ==================== 插入 / 撤销 ====================
-
     /**
      * 在正文中定位关键词并包裹链接。
      *
@@ -325,13 +284,12 @@ final class InternalLink
      *
      * @return array body/count/mode/href
      */
-    public static function insert(string $body, string $keyword, string $href, int $max = 0): array
+    public static function insert($body, $keyword, $href, $max = 0)
     {
         $isHtml = MarkdownFrontmatter::looksLikeHtml($body);
         $mode = $isHtml ? 'html' : 'markdown';
         $href = self::safeHref($href);
         $keyword = trim($keyword);
-
         if ($href === '' || $keyword === '') {
             return ['body' => $body, 'count' => 0, 'mode' => $mode, 'href' => $href];
         }
@@ -342,53 +300,41 @@ final class InternalLink
         if ($max > 0) {
             $occ = array_slice($occ, 0, $max);
         }
-
         $new = $body;
         foreach (array_reverse($occ) as $o) {
             $s = (int) $o[0];
             $l = (int) $o[1];
             $text = substr($body, $s, $l);
-            $rep = $isHtml
-                ? '<a href="' . self::esc($href) . '">' . $text . '</a>'
-                : '[' . $text . '](' . str_replace(')', '%29', $href) . ')';
+            $rep = $isHtml ? '<a href="' . self::esc($href) . '">' . $text . '</a>' : '[' . $text . '](' . str_replace(')', '%29', $href) . ')';
             $new = substr($new, 0, $s) . $rep . substr($new, $s + $l);
         }
-
         return ['body' => $new, 'count' => count($occ), 'mode' => $mode, 'href' => $href];
     }
-
     /**
      * 撤销：把指向指定地址的链接还原为纯文本（HTML 正文）。
      *
      * @return array body/count
      */
-    public static function unwrap(string $body, string $href): array
+    public static function unwrap($body, $href)
     {
         $target = self::safeHref($href);
         if ($target === '' || $body === '') {
             return ['body' => $body, 'count' => 0];
         }
         $count = 0;
-        $out = preg_replace_callback(
-            '#<a\b([^>]*)>(.*?)</a>#is',
-            static function (array $m) use ($target, &$count): string {
-                if (preg_match('#href\s*=\s*("|\')(.*?)\1#is', $m[1], $h)) {
-                    $cur = trim(html_entity_decode((string) $h[2], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
-                    if ($cur === $target) {
-                        $count++;
-                        return $m[2];
-                    }
+        $out = preg_replace_callback('#<a\b([^>]*)>(.*?)</a>#is', static function ($m) use ($target, &$count) {
+            if (preg_match('#href\s*=\s*("|\')(.*?)\1#is', $m[1], $h)) {
+                $cur = trim(html_entity_decode((string) $h[2], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+                if ($cur === $target) {
+                    $count++;
+                    return $m[2];
                 }
-                return $m[0];
-            },
-            $body
-        );
-
+            }
+            return $m[0];
+        }, $body);
         return ['body' => is_string($out) ? $out : $body, 'count' => $count];
     }
-
     // ==================== 内部工具 ====================
-
     /**
      * 在正文中查找关键词出现位置（字节偏移 + 长度）。
      *
@@ -397,7 +343,7 @@ final class InternalLink
      *
      * @return array [[start, len], ...]
      */
-    private static function findOccurrences(string $body, string $keyword, bool $isHtml, bool $respectProtected = true): array
+    private static function findOccurrences($body, $keyword, $isHtml, $respectProtected = true)
     {
         if ($body === '' || $keyword === '') {
             return [];
@@ -418,16 +364,15 @@ final class InternalLink
         }
         return $out;
     }
-
     /**
      * 受保护区域（不可插入链接的字节区间）：
      * - HTML：所有标签本身 + 已有 <a>…</a> 的整段；
      * - Markdown：代码块 + 已有链接/图片语法。
      */
-    private static function protectedRanges(string $body, bool $isHtml): array
+    private static function protectedRanges($body, $isHtml)
     {
         $ranges = [];
-        $add = static function (array $m) use (&$ranges): void {
+        $add = static function ($m) use (&$ranges) {
             foreach ($m[0] as $x) {
                 $ranges[] = [(int) $x[1], (int) $x[1] + strlen((string) $x[0])];
             }
@@ -449,9 +394,8 @@ final class InternalLink
         }
         return $ranges;
     }
-
     /** 区间是否与受保护区域相交 */
-    private static function overlaps(array $ranges, int $start, int $end): bool
+    private static function overlaps($ranges, $start, $end)
     {
         foreach ($ranges as $r) {
             if ($start < $r[1] && $end > $r[0]) {
@@ -460,13 +404,12 @@ final class InternalLink
         }
         return false;
     }
-
     /**
      * 关键词最佳匹配：整词优先；整词未命中时按前缀收窄（仍保留语义核心）。
      *
      * @return array keyword/total（正文出现总次数）/insertable（可插入链接的次数）
      */
-    private static function bestKeyword(string $body, string $term, bool $isHtml): array
+    private static function bestKeyword($body, $term, $isHtml)
     {
         $term = trim($term);
         $none = ['keyword' => '', 'total' => 0, 'insertable' => 0];
@@ -493,28 +436,27 @@ final class InternalLink
         }
         return $none;
     }
-
     /**
      * 目标页的可匹配词表：标题切分词（权重 3）+ 标签（权重 4）+ 摘要片段（权重 1）。
      */
-    private static function termsOf(array $en, array $stop): array
+    private static function termsOf($en, $stop)
     {
         $out = [];
-        $title = trim((string) ($en['title'] ?? ''));
+        $title = trim((string) (isset($en['title']) ? $en['title'] : ''));
         foreach (self::splitTerms($title) as $t) {
             if (self::isUsableTerm($t) && !in_array($t, $stop, true)) {
                 $out[] = ['term' => $t, 'weight' => 3];
             }
         }
-        foreach ((array) ($en['tags'] ?? []) as $tg) {
+        foreach ((array) (isset($en['tags']) ? $en['tags'] : []) as $tg) {
             $t = trim((string) $tg);
             if ($t !== '' && !in_array($t, $stop, true)) {
                 $out[] = ['term' => $t, 'weight' => 4];
             }
         }
-        $summary = trim((string) ($en['summary'] ?? ''));
+        $summary = trim((string) (isset($en['summary']) ? $en['summary'] : ''));
         if ($summary !== '') {
-            $segs = preg_split('/[，。；、,;:\n\r]+/u', $summary) ?: [];
+            $segs = preg_split('/[，。；、,;:\n\r]+/u', $summary) ? preg_split('/[，。；、,;:\n\r]+/u', $summary) : [];
             $i = 0;
             foreach ($segs as $s) {
                 if ($i++ >= 5) {
@@ -529,14 +471,13 @@ final class InternalLink
         }
         return $out;
     }
-
     /** 标题切词：按常见分隔符拆分 */
-    private static function splitTerms(string $s): array
+    private static function splitTerms($s)
     {
         if (trim($s) === '') {
             return [];
         }
-        $parts = preg_split('/[_|、,，;；\/\\\\+·\-–—]+/u', $s) ?: [];
+        $parts = preg_split('/[_|、,，;；\/\\\\+·\-–—]+/u', $s) ? preg_split('/[_|、,，;；\/\\\\+·\-–—]+/u', $s) : [];
         $out = [];
         foreach ($parts as $p) {
             $p = trim($p);
@@ -546,9 +487,8 @@ final class InternalLink
         }
         return $out;
     }
-
     /** 词是否可用（中文 ≥2 字；含拉丁字符 ≥3 字符） */
-    private static function isUsableTerm(string $t): bool
+    private static function isUsableTerm($t)
     {
         $n = mb_strlen($t);
         if ($n < self::MIN_TERM_LEN) {
@@ -559,18 +499,13 @@ final class InternalLink
         }
         return $n >= 3;
     }
-
     /** 停用词：站点名 / 公司名 / 行业 / 通用导航词 */
-    private static function stopWords(): array
+    private static function stopWords()
     {
         $stop = ['首页', '关于我们', '联系我们', '常见问题', '更多', '详情', '产品中心', '服务介绍', '客户案例', '资讯动态'];
         try {
             $site = (new Config())->get('site');
-            $candidates = [
-                (string) ($site['name'] ?? ''),
-                (string) ($site['company']['name'] ?? ''),
-                (string) ($site['company']['industry'] ?? ''),
-            ];
+            $candidates = [(string) (isset($site['name']) ? $site['name'] : ''), (string) (isset($site['company']['name']) ? $site['company']['name'] : ''), (string) (isset($site['company']['industry']) ? $site['company']['industry'] : '')];
             foreach ($candidates as $w) {
                 $w = trim($w);
                 if ($w !== '') {
@@ -588,9 +523,8 @@ final class InternalLink
         }
         return array_values(array_unique($stop));
     }
-
     /** 提取正文中的所有链接地址（HTML href + Markdown 链接） */
-    private static function hrefsIn(string $body): array
+    private static function hrefsIn($body)
     {
         $out = [];
         if (preg_match_all('#<a\b[^>]*?href\s*=\s*("|\')(.*?)\1#is', $body, $m)) {
@@ -605,9 +539,8 @@ final class InternalLink
         }
         return $out;
     }
-
     /** 正文中已链接到的站内路径集合 */
-    private static function linkedPaths(string $body): array
+    private static function linkedPaths($body)
     {
         $out = [];
         foreach (self::hrefsIn($body) as $h) {
@@ -618,9 +551,8 @@ final class InternalLink
         }
         return array_values(array_unique($out));
     }
-
     /** 链接地址安全校验：仅允许站内相对路径与 http/https */
-    private static function safeHref(string $href): string
+    private static function safeHref($href)
     {
         $h = trim($href);
         if ($h === '') {
@@ -634,20 +566,17 @@ final class InternalLink
         }
         return $h;
     }
-
-    private static function esc(string $s): string
+    private static function esc($s)
     {
         return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
-
     // ==================== B10 人工确认关联（持久化，纯文件） ====================
-
     /**
      * 读取已确认关联列表。
      * 每项：{source, target, keyword, cross_type, confirmed_at}
      * source/target 均为内容文件相对路径（与 index[].file 同源）；cross_type 标记是否跨类型（product↔article 等）。
      */
-    public static function relations(): array
+    public static function relations()
     {
         $raw = FileWriter::read('config', self::RELATIONS_FILE);
         $data = json_decode($raw, true);
@@ -656,92 +585,98 @@ final class InternalLink
         }
         $out = [];
         foreach ($data['relations'] as $r) {
-            if (!is_array($r)) { continue; }
-            $src = trim((string) ($r['source'] ?? ''));
-            $tgt = trim((string) ($r['target'] ?? ''));
-            if ($src === '' || $tgt === '') { continue; }
-            $out[] = [
-                'source'      => $src,
-                'target'      => $tgt,
-                'keyword'     => trim((string) ($r['keyword'] ?? '')),
-                'cross_type'  => !empty($r['cross_type']),
-                'confirmed_at'=> trim((string) ($r['confirmed_at'] ?? '')),
-            ];
+            if (!is_array($r)) {
+                continue;
+            }
+            $src = trim((string) (isset($r['source']) ? $r['source'] : ''));
+            $tgt = trim((string) (isset($r['target']) ? $r['target'] : ''));
+            if ($src === '' || $tgt === '') {
+                continue;
+            }
+            $out[] = ['source' => $src, 'target' => $tgt, 'keyword' => trim((string) (isset($r['keyword']) ? $r['keyword'] : '')), 'cross_type' => !empty($r['cross_type']), 'confirmed_at' => trim((string) (isset($r['confirmed_at']) ? $r['confirmed_at'] : ''))];
         }
         return $out;
     }
-
     /** 某内容文件相关的已确认关联（作为 source 或 target），供编辑页展示 */
-    public static function relationsFor(string $file): array
+    public static function relationsFor($file)
     {
         $file = trim($file);
-        if ($file === '') { return []; }
+        if ($file === '') {
+            return [];
+        }
         $out = [];
         foreach (self::relations() as $r) {
-            if ($r['source'] === $file || $r['target'] === $file) { $out[] = $r; }
+            if ($r['source'] === $file || $r['target'] === $file) {
+                $out[] = $r;
+            }
         }
         return $out;
     }
-
     /** 判断是否已确认 source→target 关联（幂等去重） */
-    public static function isConfirmed(string $source, string $target): bool
+    public static function isConfirmed($source, $target)
     {
-        $source = trim($source); $target = trim($target);
+        $source = trim($source);
+        $target = trim($target);
         foreach (self::relations() as $r) {
-            if ($r['source'] === $source && $r['target'] === $target) { return true; }
+            if ($r['source'] === $source && $r['target'] === $target) {
+                return true;
+            }
         }
         return false;
     }
-
     /**
      * 确认一条关联（幂等；写 storage/config/relations.json）。
      * $index 用于判定 cross_type（source/target 两页 type 不同即为跨类型）。
      * 返回 true=已存在或新写入成功；source/target 为空或相同返回 false。
      */
-    public static function confirmRelation(string $source, string $target, string $keyword, array $index = []): bool
+    public static function confirmRelation($source, $target, $keyword, $index = [])
     {
-        $source = trim($source); $target = trim($target);
-        if ($source === '' || $target === '' || $source === $target) { return false; }
-        if (self::isConfirmed($source, $target)) { return true; }
-
-        $typeOf = static function (string $file) use ($index): string {
+        $source = trim($source);
+        $target = trim($target);
+        if ($source === '' || $target === '' || $source === $target) {
+            return false;
+        }
+        if (self::isConfirmed($source, $target)) {
+            return true;
+        }
+        $typeOf = static function ($file) use ($index) {
             foreach ($index as $en) {
-                if ((string) ($en['file'] ?? '') === $file) { return (string) ($en['type'] ?? ''); }
+                if ((string) (isset($en['file']) ? $en['file'] : '') === $file) {
+                    return (string) (isset($en['type']) ? $en['type'] : '');
+                }
             }
             return '';
         };
-        $srcType = $typeOf($source); $tgtType = $typeOf($target);
-
+        $srcType = $typeOf($source);
+        $tgtType = $typeOf($target);
         $data = json_decode(FileWriter::read('config', self::RELATIONS_FILE), true);
         if (!is_array($data) || !isset($data['relations']) || !is_array($data['relations'])) {
             $data = ['version' => '1.0', '_note' => '人工确认的内链关联（B10）。仅用户点击确认后写入；关键词自动建议不落库。', 'relations' => []];
         }
-        $data['relations'][] = [
-            'source'       => $source,
-            'target'       => $target,
-            'keyword'      => mb_substr(trim($keyword), 0, 60),
-            'cross_type'   => ($srcType !== '' && $tgtType !== '' && $srcType !== $tgtType),
-            'confirmed_at' => date('Y-m-d H:i:s'),
-        ];
+        $data['relations'][] = ['source' => $source, 'target' => $target, 'keyword' => mb_substr(trim($keyword), 0, 60), 'cross_type' => $srcType !== '' && $tgtType !== '' && $srcType !== $tgtType, 'confirmed_at' => date('Y-m-d H:i:s')];
         FileWriter::writeJson('config', self::RELATIONS_FILE, $data);
         return true;
     }
-
     /** 撤销一条确认关联（按 source + target 精确匹配）；返回是否确实删除 */
-    public static function removeRelation(string $source, string $target): bool
+    public static function removeRelation($source, $target)
     {
-        $source = trim($source); $target = trim($target);
+        $source = trim($source);
+        $target = trim($target);
         $data = json_decode(FileWriter::read('config', self::RELATIONS_FILE), true);
-        if (!is_array($data) || !isset($data['relations']) || !is_array($data['relations'])) { return false; }
+        if (!is_array($data) || !isset($data['relations']) || !is_array($data['relations'])) {
+            return false;
+        }
         $before = count($data['relations']);
         $kept = [];
         foreach ($data['relations'] as $r) {
-            if (is_array($r) && (string) ($r['source'] ?? '') === $source && (string) ($r['target'] ?? '') === $target) {
+            if (is_array($r) && (string) (isset($r['source']) ? $r['source'] : '') === $source && (string) (isset($r['target']) ? $r['target'] : '') === $target) {
                 continue;
             }
             $kept[] = $r;
         }
-        if (count($kept) === $before) { return false; }
+        if (count($kept) === $before) {
+            return false;
+        }
         $data['relations'] = array_values($kept);
         FileWriter::writeJson('config', self::RELATIONS_FILE, $data);
         return true;

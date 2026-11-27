@@ -1,12 +1,16 @@
 <?php
-if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
+
+if (!defined('MINI_ADMIN_VIEW_ENTRY')) {
+    http_response_code(403);
+    exit;
+}
 use Mini\AIClient;
 use Mini\CollectService;
-        headerHtml('collect');
-        $cs = new CollectService($config);
-        $cj = $cs->job();
-        $aiOn = (new AIClient($aiCfg))->enabled();
-        ?>
+headerHtml('collect');
+$cs = new CollectService($config);
+$cj = $cs->job();
+$aiOn = (new AIClient($aiCfg))->enabled();
+?>
         <style>
         /* 采集进度条 */
         .mini-track{position:relative;overflow:hidden;}
@@ -35,25 +39,43 @@ use Mini\CollectService;
         </div>
 
         <!-- 上次任务提示：done 状态不再隐藏输入表单，历史结果仍可按需查看 -->
-        <?php if (($cj['status'] ?? '') === 'done'): ?>
+        <?php 
+if ((isset($cj['status']) ? $cj['status'] : '') === 'done') {
+    ?>
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-5 flex items-center justify-between gap-3 flex-wrap">
           <div class="text-sm text-amber-800 leading-relaxed">
-            📌 上次采集已完成：<strong><?= e($cj['source_url'] ?? '') ?></strong> · 共 <?= count($cj['items'] ?? []) ?> 条记录、<?= (int) ($cj['summary']['published'] ?? 0) ?> 篇已入库。<br>
+            📌 上次采集已完成：<strong><?php 
+    echo e(isset($cj['source_url']) ? $cj['source_url'] : '');
+    ?></strong> · 共 <?php 
+    echo count(isset($cj['items']) ? $cj['items'] : []);
+    ?> 条记录、<?php 
+    echo (int) (isset($cj['summary']['published']) ? $cj['summary']['published'] : 0);
+    ?> 篇已入库。<br>
             <span class="text-amber-700">可直接在下方修改或输入新的源站网址开始下一次采集，无需清空历史；采集次数不限。</span>
           </div>
           <div class="flex gap-2 whitespace-nowrap">
-            <button type="button" id="collectNewBtn" class="<?= bc('sm-ghost') ?>">🆕 采集新网站</button>
-            <button type="button" id="collectViewLastBtn" class="<?= bc('sm-ghost') ?>">📋 查看上次结果</button>
+            <button type="button" id="collectNewBtn" class="<?php 
+    echo bc('sm-ghost');
+    ?>">🆕 采集新网站</button>
+            <button type="button" id="collectViewLastBtn" class="<?php 
+    echo bc('sm-ghost');
+    ?>">📋 查看上次结果</button>
           </div>
         </div>
-        <?php endif; ?>
+        <?php 
+}
+?>
 
         <!-- 步骤1：输入 -->
         <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm" id="collectStep1">
           <label class="block text-sm font-semibold text-slate-700 mb-2">源站网址</label>
           <div class="flex gap-2 max-w-2xl">
-            <input id="collectUrl" type="url" placeholder="https://www.example.com" class="form-input flex-1" value="<?= e($cj['source_url'] ?? '') ?>">
-            <button id="collectStartBtn" type="button" class="<?= bc('') ?> whitespace-nowrap">🚀 开始智能采集</button>
+            <input id="collectUrl" type="url" placeholder="https://www.example.com" class="form-input flex-1" value="<?php 
+echo e(isset($cj['source_url']) ? $cj['source_url'] : '');
+?>">
+            <button id="collectStartBtn" type="button" class="<?php 
+echo bc('');
+?> whitespace-nowrap">🚀 开始智能采集</button>
           </div>
           <p class="text-xs text-slate-400 mt-2">仅抓取同域名公开页面，自动排除 /admin/ /login/ /wp-admin/ 等后台路径，严格遵守 robots.txt。</p>
 
@@ -83,8 +105,14 @@ use Mini\CollectService;
                 <span>最多采集页数：</span>
                 <input id="optMaxPages" type="number" value="20" min="1" max="60" class="form-input w-24 py-1.5">
               </div>
-              <p class="text-xs text-slate-400 pt-1">AI 摘要：<?= $aiOn ? '已启用（将优先使用 AI 提炼，失败自动回退规则）' : '未配置（将使用本地规则提炼，不影响采集）' ?>
-                <?php if (!$aiOn): ?><a href="index.php?a=settings&amp;tab=ai" class="ml-2 inline-block"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold rounded px-2 py-0.5">去配置 AI →</button></a><?php endif; ?>
+              <p class="text-xs text-slate-400 pt-1">AI 摘要：<?php 
+echo $aiOn ? '已启用（将优先使用 AI 提炼，失败自动回退规则）' : '未配置（将使用本地规则提炼，不影响采集）';
+?>
+                <?php 
+if (!$aiOn) {
+    ?><a href="index.php?a=settings&amp;tab=ai" class="ml-2 inline-block"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold rounded px-2 py-0.5">去配置 AI →</button></a><?php 
+}
+?>
               </p>
             </div>
           </details>
@@ -108,9 +136,15 @@ use Mini\CollectService;
           <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h4 class="text-sm font-semibold text-slate-700">📋 内容清单（可逐条预览 / 编辑 / 删除）</h4>
             <div class="flex gap-2">
-              <button id="collectManualBtn" type="button" class="<?= bc('sm-ghost') ?>">＋ 失败页手动补入</button>
-              <button id="collectBackBtn" type="button" class="<?= bc('sm-ghost') ?>">↩️ 返回输入网址</button>
-              <button id="collectResetBtn" type="button" class="<?= bc('sm-ghost') ?>">🗑 清空任务重新开始</button>
+              <button id="collectManualBtn" type="button" class="<?php 
+echo bc('sm-ghost');
+?>">＋ 失败页手动补入</button>
+              <button id="collectBackBtn" type="button" class="<?php 
+echo bc('sm-ghost');
+?>">↩️ 返回输入网址</button>
+              <button id="collectResetBtn" type="button" class="<?php 
+echo bc('sm-ghost');
+?>">🗑 清空任务重新开始</button>
             </div>
           </div>
           <div id="collectItems" class="space-y-2 mb-5"></div>
@@ -120,7 +154,9 @@ use Mini\CollectService;
               <label class="flex items-center gap-1.5"><input type="radio" name="publish_mode" value="publish" checked class="rounded"> 直接发布</label>
               <label class="flex items-center gap-1.5"><input type="radio" name="publish_mode" value="draft" class="rounded"> 保存为草稿</label>
             </div>
-            <button id="collectConfirmBtn" type="button" class="<?= bc('ok') ?>">✅ 确认并入库</button>
+            <button id="collectConfirmBtn" type="button" class="<?php 
+echo bc('ok');
+?>">✅ 确认并入库</button>
             <span class="text-xs text-slate-400 ml-2">内容写入本站；原站始终未被触碰、不受任何影响。</span>
             <div id="collectConfirmMsg" class="mt-3 text-sm"></div>
           </div>
@@ -140,8 +176,12 @@ use Mini\CollectService;
             </div>
             <div id="mfMsg" class="text-sm text-red-600 mt-2"></div>
             <div class="flex justify-end gap-2 mt-5">
-              <button type="button" id="mfCancel" class="<?= bc('sm-ghost') ?>">取消</button>
-              <button type="button" id="mfSave" class="<?= bc('sm') ?>">保存到清单</button>
+              <button type="button" id="mfCancel" class="<?php 
+echo bc('sm-ghost');
+?>">取消</button>
+              <button type="button" id="mfSave" class="<?php 
+echo bc('sm');
+?>">保存到清单</button>
             </div>
           </div>
         </div>
@@ -282,8 +322,12 @@ use Mini\CollectService;
                   '<div class="flex items-center justify-between gap-2 flex-wrap">'+
                     '<div class="font-medium text-slate-800">☑ '+esc(it.title)+' <span class="text-xs text-slate-400">('+esc(it.type||'page')+')</span></div>'+
                     '<div class="flex gap-1">'+
-                      '<button type="button" class="mini-item-edit '+ '<?= bc('sm-ghost') ?>'+'" data-idx="'+idx+'">编辑</button>'+
-                      '<button type="button" class="mini-item-del '+ '<?= bc('sm-danger') ?>'+'" data-idx="'+idx+'">删除</button>'+
+                      '<button type="button" class="mini-item-edit '+ '<?php 
+echo bc('sm-ghost');
+?>'+'" data-idx="'+idx+'">编辑</button>'+
+                      '<button type="button" class="mini-item-del '+ '<?php 
+echo bc('sm-danger');
+?>'+'" data-idx="'+idx+'">删除</button>'+
                     '</div>'+
                   '</div>'+
                   '<div class="text-xs text-slate-500 mt-1">摘要：'+esc(it.summary||'')+'</div>'+
@@ -293,7 +337,9 @@ use Mini\CollectService;
                     '<input class="form-input f-summary" value="'+esc(it.summary||'')+'" placeholder="摘要/SEO描述">'+
                     '<input class="form-input f-geo" value="'+geoTxt+'" placeholder="GEO关键词（逗号分隔）">'+
                     '<textarea class="form-textarea f-body" rows="4" placeholder="正文">'+esc(it.body||'')+'</textarea>'+
-                    '<button type="button" class="mini-item-save '+ '<?= bc('sm-ok') ?>'+'" data-idx="'+idx+'">保存修改</button>'+
+                    '<button type="button" class="mini-item-save '+ '<?php 
+echo bc('sm-ok');
+?>'+'" data-idx="'+idx+'">保存修改</button>'+
                   '</div>'+
                 '</div>';
               }).join('');
@@ -390,14 +436,18 @@ use Mini\CollectService;
           // 页面加载时仅「进行中」任务恢复到进度视图。
           // done（已完成/已入库）不再自动跳到结果页，保持步骤1 输入网址表单常驻可见；
           // 历史结果改由顶部「📋 查看上次结果」按需打开，避免误以为「只能采集一次」。
-          <?php if (($cj['status'] ?? '') === 'running'): ?>
+          <?php 
+if ((isset($cj['status']) ? $cj['status'] : '') === 'running') {
+    ?>
           (function(){
               showStep(2);
               prepStartClock(); // 刷新回来后恢复计时，进度由首次 doStep 结果接管
               timer=setInterval(doStep,900); doStep();
           })();
-          <?php endif; ?>
+          <?php 
+}
+?>
         })();
         </script>
-        <?php
-        footerHtml();
+        <?php 
+footerHtml();

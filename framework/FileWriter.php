@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -12,24 +11,14 @@ namespace Mini;
  */
 final class FileWriter
 {
-    private const SCOPES = [
-        'content' => '/storage/content',
-        'media'   => '/storage/media',
-        'config'  => '/storage/config',
-        'scan'    => '/storage/scan',
-        'output'  => '/storage/output',
-        'temp'    => '/storage/temp',
-        'cache'   => '/storage/cache',
-    ];
-
-    public static function write(string $scope, string $relative, string $content): string
+    const SCOPES = ['content' => '/storage/content', 'media' => '/storage/media', 'config' => '/storage/config', 'scan' => '/storage/scan', 'output' => '/storage/output', 'temp' => '/storage/temp', 'cache' => '/storage/cache'];
+    public static function write($scope, $relative, $content)
     {
         $target = self::safePath($scope, $relative);
         self::atomicWrite($target, $content);
         return $target;
     }
-
-    public static function writeJson(string $scope, string $relative, array $data): string
+    public static function writeJson($scope, $relative, $data)
     {
         $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         if ($json === false) {
@@ -37,59 +26,51 @@ final class FileWriter
         }
         return self::write($scope, $relative, $json . "\n");
     }
-
-    public static function delete(string $scope, string $relative): bool
+    public static function delete($scope, $relative)
     {
         $target = self::safePath($scope, $relative);
         return is_file($target) ? @unlink($target) : true;
     }
-
-    public static function exists(string $scope, string $relative): bool
+    public static function exists($scope, $relative)
     {
         return is_file(self::safePath($scope, $relative));
     }
-
-    public static function read(string $scope, string $relative): string
+    public static function read($scope, $relative)
     {
         $target = self::safePath($scope, $relative);
         return is_file($target) ? (string) file_get_contents($target) : '';
     }
-
     /** 校验 scope + 相对路径，返回最终绝对路径 */
-    private static function safePath(string $scope, string $relative): string
+    private static function safePath($scope, $relative)
     {
-        if (!isset(self::SCOPES[$scope])) {
+        if (!(array_key_exists($scope, self::SCOPES) && self::SCOPES[$scope] !== null)) {
             throw new \InvalidArgumentException('不被允许的写入范围：' . $scope);
         }
-        if ($relative === '' || str_contains($relative, "\0")) {
+        if ($relative === '' || str_contains($relative, "\x00")) {
             throw new \InvalidArgumentException('非法路径');
         }
         // 禁止绝对路径（POSIX 与 Windows 盘符）
         if ($relative[0] === '/' || preg_match('#^[A-Za-z]:[\\\\/]#', $relative)) {
             throw new \InvalidArgumentException('禁止绝对路径');
         }
-
-        $segments = preg_split('#[\\\\/]+#', $relative) ?: [];
+        $segments = preg_split('#[\\\\/]+#', $relative) ? preg_split('#[\\\\/]+#', $relative) : [];
         foreach ($segments as $seg) {
             if ($seg === '' || $seg === '.' || $seg === '..') {
                 throw new \InvalidArgumentException('禁止目录遍历');
             }
         }
-
         $base = Loader::root() . self::SCOPES[$scope];
         $target = $base . '/' . implode('/', $segments);
-
         // realpath 父目录必须仍在 base 内（防软链接逃逸）
         // 比较前需归一：统一分隔符 + Windows 盘符路径按大小写不敏感处理 + 消除 '..'
-        $realBase = self::normalizeForCompare(realpath($base) ?: $base);
+        $realBase = self::normalizeForCompare(realpath($base) ? realpath($base) : $base);
         $parent = dirname($target);
-        $realParent = self::normalizeForCompare(realpath($parent) ?: $parent);
+        $realParent = self::normalizeForCompare(realpath($parent) ? realpath($parent) : $parent);
         if ($realParent !== $realBase && strpos($realParent, rtrim($realBase, '/') . '/') !== 0) {
             throw new \InvalidArgumentException('目标目录越界');
         }
         return $target;
     }
-
     /**
      * 路径比较归一化：
      *   1. 统一分隔符为正斜杠；
@@ -100,7 +81,7 @@ final class FileWriter
      * 站点可能在 Windows 上部署、也可能从 Linux 访问同一份代码，
      * 判定必须跟随路径本身而非当前 SAPI。
      */
-    private static function normalizeForCompare(string $path): string
+    private static function normalizeForCompare($path)
     {
         $path = str_replace('\\', '/', $path);
         $path = self::collapseSegments($path);
@@ -109,9 +90,8 @@ final class FileWriter
         }
         return $path;
     }
-
     /** 消除路径中的 '.' 与 '..' 片段 */
-    private static function collapseSegments(string $path): string
+    private static function collapseSegments($path)
     {
         $prefix = '';
         if (preg_match('#^([A-Za-z]:)?/#', $path, $m)) {
@@ -129,10 +109,9 @@ final class FileWriter
             }
             $out[] = $seg;
         }
-        return rtrim($prefix . implode('/', $out), '/') ?: $prefix;
+        return rtrim($prefix . implode('/', $out), '/') ? rtrim($prefix . implode('/', $out), '/') : $prefix;
     }
-
-    private static function atomicWrite(string $target, string $content): void
+    private static function atomicWrite($target, $content)
     {
         $dir = dirname($target);
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
