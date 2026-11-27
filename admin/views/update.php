@@ -20,6 +20,10 @@ $latest = (string) (isset($c['latest']) ? $c['latest'] : '');
 $checked = (int) (isset($c['checked_at']) ? $c['checked_at'] : 0);
 $pkgSize = (int) (isset($c['package']['size']) ? $c['package']['size'] : 0);
 $buy = \Mini\License\FeatureGate::BUY_URL;
+$scope = (string) (isset($c['scope']) ? $c['scope'] : '');
+$scopeNote = (string) (isset($c['scope_note']) ? $c['scope_note'] : '');
+$scopeMap = ['licensed' => '授权通道', 'security' => '安全补丁通道', 'public' => '公开安全通道'];
+$scopeTxt = $scope !== '' ? isset($scopeMap[$scope]) ? $scopeMap[$scope] : $scope : '—';
 $btn = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
 $btnBlue = $btn . ' bg-blue-600 text-white hover:bg-blue-700';
 $btnGray = $btn . ' bg-white border border-slate-300 text-slate-700 hover:bg-slate-50';
@@ -118,6 +122,9 @@ if (!(isset($c['ok']) ? $c['ok'] : false)) {
 ?>
 
     <div class="mt-4 text-[11px] text-slate-500 border-t border-slate-100 pt-3 flex flex-wrap gap-x-5 gap-y-1">
+      <span>更新通道：<code class="text-slate-700"><?php 
+echo e($scopeTxt);
+?></code></span>
       <span>更新源：<code class="text-slate-700"><?php 
 echo e($source);
 ?></code></span>
@@ -140,6 +147,15 @@ if (!empty($c['released_at'])) {
 }
 ?>
     </div>
+    <?php 
+if ($scopeNote !== '') {
+    ?>
+    <div class="mt-2 text-[11px] text-slate-500"><?php 
+    echo e($scopeNote);
+    ?></div>
+    <?php 
+}
+?>
 
     <?php 
 if (!empty($c['changelog'])) {
@@ -186,6 +202,11 @@ echo $latest !== '' ? '到 v' . e($latest) : '';
       <?php 
 if (!$has) {
     ?><span class="text-[11px] text-slate-500">当前已是最新版本，无需更新</span><?php 
+}
+?>
+      <?php 
+if ($has && empty($c['package'])) {
+    ?><span class="text-[11px] text-amber-700">该版本暂未向本站开放更新包</span><?php 
 }
 ?>
       <?php 
@@ -325,7 +346,7 @@ if (!empty($last)) {
 echo $card;
 ?>">
     <h2 class="text-sm font-bold text-slate-800 mb-1">更新源设置</h2>
-    <p class="text-[11px] text-slate-500 mb-3">默认指向官方静态目录（cms.wang 只提供静态文件，不参与 Mini 的更新流程）。自定义源必须 HTTPS，且清单需由本产品的离线私钥签名，否则会被拒绝。</p>
+    <p class="text-[11px] text-slate-500 mb-3">默认从 cms.wang 的公开目录取安全补丁清单；站点已激活授权时，程序会先带安装身份向 cms.wang 换取完整更新清单，失败才回落公开通道。自定义源必须 HTTPS，且清单需由本产品的离线私钥签名，否则会被拒绝。</p>
     <form method="post" class="flex flex-wrap items-center gap-2">
       <input type="hidden" name="do" value="update_source">
       <input type="url" name="source_url" value="<?php 
