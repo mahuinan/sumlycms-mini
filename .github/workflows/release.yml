@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag，例如 v1.0.3 或 v1.0.3-php56'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 发布 Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: 判定包变体
+        id: v
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          if [[ "$TAG" == *php56* ]]; then
+            echo "variant=php56" >> "$GITHUB_OUTPUT"
+            echo "title=SumlyCMS Mini v1.0.3 · PHP 5.6 兼容包" >> "$GITHUB_OUTPUT"
+            echo "req=PHP 5.6 ~ 8.x" >> "$GITHUB_OUTPUT"
+          else
+            echo "variant=php8" >> "$GITHUB_OUTPUT"
+            echo "title=SumlyCMS Mini v1.0.3 · PHP 8.1+ 主力包" >> "$GITHUB_OUTPUT"
+            echo "req=PHP 8.1+（推荐 8.3 / 8.5）" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: 拉取发布产物
+        run: |
+          set -euo pipefail
+          V="${{ steps.v.outputs.variant }}"
+          BASE="https://cms.wang/public/download/mini"
+          mkdir -p dist
+          curl -fsSL --retry 3 -o "dist/sumlycms-mini-1.0.3-$V-install.zip" "$BASE/sumlycms-mini-1.0.3-$V-install.zip"
+          curl -fsSL --retry 3 -o "dist/sumlycms-mini-1.0.3-$V.zip" "$BASE/sumlycms-mini-1.0.3-$V.zip"
+          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$V-20261127.tar.gz" "$BASE/sumlycms-mini-$V-20261127.tar.gz"
+          ls -la dist
+
+      - name: 校验 SHA-256
+        run: |
+          set -euo pipefail
+          V="${{ steps.v.outputs.variant }}"
+          cd dist
+          if [ "$V" = "php8" ]; then
+            echo "806b89f1bf655deb2b8515bb9d72f2115391c80cc04efe5901bf8b96b1f168a2  sumlycms-mini-1.0.3-php8-install.zip" | sha256sum -c -
+            echo "6daa234a35e2969cad42724d94d605d4b223432bbed21794fa8be6aca1b57f97  sumlycms-mini-1.0.3-php8.zip" | sha256sum -c -
+            echo "837ebb9ffb4ef492ef2d72d86fe10a0a9c07d3a5a811b24051f5867e60d44468  sumlycms-mini-php8-20261127.tar.gz" | sha256sum -c -
+          else
+            echo "9bd29e92d15366c49c97e9c04c7878c22a0443013bcab48005dab8b4af35724d  sumlycms-mini-1.0.3-php56-install.zip" | sha256sum -c -
+            echo "21ea34e44293b3e7120a7abc50b1ca00591df2b042d2eac89b03da408d780f60  sumlycms-mini-1.0.3-php56.zip" | sha256sum -c -
+            echo "f4266a16a02a23e23ea5d3a7f372b9afefb5b9faf6bfaeab9424803df46f33c7  sumlycms-mini-php56-20261127.tar.gz" | sha256sum -c -
+          fi
+
+      - name: 撰写 Release 说明
+        run: |
+          V="${{ steps.v.outputs.variant }}"
+          REQ="${{ steps.v.outputs.req }}"
+          TITLE="${{ steps.v.outputs.title }}"
+          cat > notes.md <<EOF
+          ## $TITLE
+
+          **运行环境要求：$REQ**
+
+          两个版本的**功能完全一致**，只是 PHP 语法门槛不同。选错版本会直接装不上：
+
+          | 你的服务器 PHP | 选哪个 |
+          | --- | --- |
+          | 8.1 ~ 8.5 | 本 Release（主力包） |
+          | 7.x | 兼容包 Release（PHP 5.6 ~ 8.x） |
+          | 5.6 | 兼容包 Release（PHP 5.6 ~ 8.x） |
+          | 低于 5.6 | 都装不了，让主机商升级 PHP |
+
+          ### 附件说明
+
+          | 文件 | 用途 |
+          | --- | --- |
+          | \`sumlycms-mini-1.0.3-$V-install.zip\` | **全新安装包**，解压后跑 \`install.php\` 即可建站 |
+          | \`sumlycms-mini-1.0.3-$V.zip\` | **在线更新包**，已装站点在后台「更新」里自动领取，不用手动下 |
+          | \`sumlycms-mini-$V-20261127.tar.gz\` | 同内容 tar.gz 版，适合命令行环境 |
+
+          ### 安装四步
+
+          1. 解压 zip（tar.gz 用 \`tar xzf\`）
+          2. 把解压出来的目录放到网站根目录
+          3. 浏览器访问 \`/install.php\`，设置管理员密码
+          4. 登录后台 → 「网站设置」填公司信息，开工
+
+          ### 几个容易踩的点
+
+          - 部署在子目录（如 \`/company/\`）也可以，但服务器得配好 rewrite 规则
+          - \`storage/\` 目录要可写（755 权限，必要时 777），否则装完打不开页面
+          - AI 密钥可以先留空，之后在后台再配，不影响建站
+          - 装完记得删掉 \`install.php\`
+
+          ### 在线更新
+
+          已装的站点进后台点「检查更新」就会自动领到匹配自身 PHP 版本的包，不用手动挑。更新前自动备份，更新包不含 \`storage/\`，你的内容和配置不会被覆盖。
+
+          官网下载页：https://www.cms.wang/download
+          EOF
+          cat notes.md
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+          TITLE: ${{ steps.v.outputs.title }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" dist/* \
+            --title "$TITLE" \
+            --notes-file notes.md \
+            --verify-tag
+          echo "--- Release 已创建 ---"
+          gh release view "$TAG"
