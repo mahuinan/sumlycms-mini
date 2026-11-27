@@ -11,17 +11,17 @@ Mini 有两个包，功能完全一致，只有 PHP 版本门槛不同：
 
 | 包 | PHP 要求 | 适合谁 |
 |---|---|---|
-| **主力包** | PHP 8.0+ | 服务器是新版本 PHP，想要最好的性能与完整的 8.x 语义 |
+| **主力包** | PHP 8.1+ | 服务器是新版本 PHP，想要最好的性能与完整的 8.x 语义 |
 | **PHP 5.6 兼容包** | PHP 5.6 ~ 8.x | 服务器还停在 PHP 5.6 / 7.x，功能一样，只是运算慢一点 |
 
-**你拿到的是主力包**，需要 PHP 8.0 以上。服务器是 PHP 5.6 ~ 7.x 的话，切到仓库的 `php56` 分支（或下载 php56 兼容包），功能完全一样。
+**你拿到的是主力包**，需要 PHP 8.1 以上。服务器是 PHP 5.6 ~ 8.0 的话，切到仓库的 `php56` 分支（或下载 php56 兼容包），功能完全一样。
 
 装之前访问 `/install.php`，页面会先检查版本并提示对不对，版本不够会直接告诉你该换哪个包，不用猜。
 <!-- PKGVARIANT:END -->
 
 ## 环境要求
 
-- PHP 5.6+（必需 cURL、mbstring、json 扩展；ZipArchive 用于打包备份/静态包，可选）
+- PHP 版本：见上表（必需 cURL、mbstring、json 扩展；ZipArchive 用于打包备份/静态包，可选）
 - 商业授权的签名校验（Ed25519）内置了纯 PHP 实现，不依赖 sodium 扩展。装了 sodium 的自动走加速路径，没装照样能验签解锁，只是签名稍慢
 - 无 Composer、无前端构建、无 jQuery/Vue/React 本地依赖
 - 前台：纯本地 CSS（`assets/css/main.css`，GEO 知识库风格，零外部依赖、断网照样完整显示）
@@ -135,7 +135,7 @@ AI 密钥留空即纯手动模式：AI 按钮灰显，内容编辑、前台展�
 
 ## 任意 PHP 环境部署（不限操作系统 / Web 服务器）
 
-系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行 PHP 5.6+ 就能用**，包含
+系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行上表要求的 PHP 版本就能用**，包含
 `php -S` 内置服务器、Apache、IIS、Lighttpd、CGI/FastCGI、CLI，甚至 Windows / macOS。
 
 ### 选哪种方式

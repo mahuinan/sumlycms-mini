@@ -79,6 +79,63 @@ final class UpdateManager
         return is_array($data) ? $data : [];
     }
 
+    /** 本机包类型标识（php8 / php56），构建时写入 requirements.json */
+    private function localPackageId(): string
+    {
+        $req = $this->readJson($this->storage('config/requirements.json'));
+        return isset($req['package']) ? (string) $req['package'] : '';
+    }
+
+    /** 本机 PHP 版本门槛，构建时写入 requirements.json */
+    private function localMinPhp(): string
+    {
+        $req = $this->readJson($this->storage('config/requirements.json'));
+        if (isset($req['min_php']) && (string) $req['min_php'] !== '') {
+            return (string) $req['min_php'];
+        }
+        return '5.6';
+    }
+
+    /**
+     * 从清单里挑出适合本机的更新包。
+     *
+     * 清单的 packages 按包类型分列（php8 / php56），本机优先取与自身
+     * package id 相同的那份，避免主力包站点被降到兼容包、兼容包站点被升到主力包。
+     * 取不到就挑门槛不高于当前 PHP 的、门槛最高的那一份。
+     * 老清单只有单个 package 字段，照旧用。
+     *
+     * @return array{pkg: array|null, id: string}
+     */
+    private function pickPackage(array $mf): array
+    {
+        $packages = (isset($mf['packages']) && is_array($mf['packages'])) ? $mf['packages'] : null;
+        if ($packages && count($packages) > 0) {
+            $localId = $this->localPackageId();
+            if ($localId !== '' && isset($packages[$localId]) && is_array($packages[$localId])) {
+                return ['pkg' => $packages[$localId], 'id' => $localId];
+            }
+            $best = null;
+            $bestId = '';
+            $bestMin = '';
+            foreach ($packages as $id => $item) {
+                if (!is_array($item)) { continue; }
+                $min = isset($item['min_php']) ? (string) $item['min_php'] : '';
+                if ($min === '' || version_compare(PHP_VERSION, $min, '<')) { continue; }
+                if ($bestMin === '' || version_compare($min, $bestMin, '>')) {
+                    $best = $item;
+                    $bestId = (string) $id;
+                    $bestMin = $min;
+                }
+            }
+            if (is_array($best)) {
+                return ['pkg' => $best, 'id' => $bestId];
+            }
+            return ['pkg' => null, 'id' => ''];
+        }
+        $pkg = isset($mf['package']) ? $mf['package'] : null;
+        return ['pkg' => is_array($pkg) ? $pkg : null, 'id' => ''];
+    }
+
     private function writeJson(string $path, array $data): bool
     {
         $dir = dirname($path);
@@ -321,7 +378,8 @@ final class UpdateManager
         if (!preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.\-]+)?$/', $latest)) {
             return $this->fail('BAD_VERSION', '更新清单版本号不合法');
         }
-        $pkg = $mf['package'] ?? null;
+        $sel  = $this->pickPackage($mf);
+        $pkg  = $sel['pkg'];
         if (!is_array($pkg)) { return $this->fail('BAD_PACKAGE', '更新清单缺少包信息'); }
         $zipUrl = (string) ($pkg['url'] ?? '');
         $sha    = strtolower((string) ($pkg['sha256'] ?? ''));
@@ -334,7 +392,9 @@ final class UpdateManager
             return $this->fail('PACKAGE_HOST_MISMATCH', '更新包与清单不在同一域名，已拒绝');
         }
         $minVersion = (string) ($mf['min_version'] ?? '0.0.0');
-        $reqPhp     = (string) ($mf['requires_php'] ?? '5.6');
+        $reqPhp     = (isset($pkg['min_php']) && (string) $pkg['min_php'] !== '')
+            ? (string) $pkg['min_php']
+            : (string) ($mf['requires_php'] ?? '5.6');
         $changelog  = [];
         foreach ((array) ($mf['changelog'] ?? []) as $line) {
             if (is_string($line) && trim($line) !== '') { $changelog[] = $line; }
@@ -349,6 +409,7 @@ final class UpdateManager
             'can_upgrade' => version_compare(Version::CURRENT, $minVersion, '>='),
             'php_ok'      => version_compare(PHP_VERSION, $reqPhp, '>='),
             'requires_php'=> $reqPhp,
+            'package_id'  => $sel['id'],
             'min_version' => $minVersion,
             'released_at' => (string) ($mf['released_at'] ?? ''),
             'notes'       => (string) ($mf['notes'] ?? ''),
@@ -364,6 +425,7 @@ final class UpdateManager
             'ok' => false, 'code' => $code, 'error' => $msg,
             'current' => Version::CURRENT, 'latest' => '', 'has_update' => false,
             'can_upgrade' => false, 'php_ok' => true, 'changelog' => [], 'package' => [],
+            'package_id' => '', 'requires_php' => $this->localMinPhp(),
         ];
     }
 
@@ -375,7 +437,8 @@ final class UpdateManager
         $add = static function (string $label, bool $ok, string $detail) use (&$items): void {
             $items[] = ['label' => $label, 'ok' => $ok, 'detail' => $detail];
         };
-        $add('PHP 版本', version_compare(PHP_VERSION, '5.6', '>='), PHP_VERSION . '（要求 ≥ 5.6）');
+        $minPhp = $this->localMinPhp();
+        $add('PHP 版本', version_compare(PHP_VERSION, $minPhp, '>='), PHP_VERSION . '（要求 ≥ ' . $minPhp . '）');
         $add('ZipArchive 扩展', class_exists('ZipArchive'), class_exists('ZipArchive') ? '已安装' : '未安装，无法解压更新包');
         $add('cURL 扩展', function_exists('curl_init'), function_exists('curl_init') ? '已安装' : '未安装（降级为 stream，功能受限）');
         $add('Ed25519 验签公钥', $this->hasPublicKey(), $this->hasPublicKey() ? '已内置，验签强制开启' : '缺失，更新已被禁止');
