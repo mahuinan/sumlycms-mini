@@ -8,42 +8,8 @@
  * 而不是甩一个语法错误过去。所以版本门槛放在最前面，
  * 且必须在加载框架之前判断。
  */
-$__reqFile = __DIR__ . '/storage/config/requirements.json';
-$__minPhp  = '5.6';
-$__pkgName = 'SumlyCMS Mini';
-$__pkgNote = '';
-if (is_file($__reqFile)) {
-    $__req = json_decode((string) @file_get_contents($__reqFile), true);
-    if (is_array($__req)) {
-        if (isset($__req['min_php']) && $__req['min_php'] !== '') { $__minPhp = (string) $__req['min_php']; }
-        if (isset($__req['label']) && $__req['label'] !== '') { $__pkgName = (string) $__req['label']; }
-        if (isset($__req['note']) && $__req['note'] !== '') { $__pkgNote = (string) $__req['note']; }
-    }
-}
-
-if (version_compare(PHP_VERSION, $__minPhp, '<')) {
-    http_response_code(403);
-    header('Content-Type: text/html; charset=utf-8');
-    $__ver = htmlspecialchars(PHP_VERSION, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $__min = htmlspecialchars($__minPhp, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $__pkg = htmlspecialchars($__pkgName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $__nt  = htmlspecialchars($__pkgNote, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
-        . '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<title>PHP 版本过低</title></head>'
-        . '<body style="font-family:system-ui,sans-serif;background:#f1f5f9;color:#0f172a;padding:40px">'
-        . '<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;'
-        . 'box-shadow:0 1px 3px rgba(0,0,0,.1)">'
-        . '<h1 style="font-size:20px;margin:0 0 12px">当前 PHP 版本跑不了这个包</h1>'
-        . '<p style="line-height:1.8;color:#334155">服务器是 PHP ' . $__ver . '，'
-        . $__pkg . ' 需要 PHP ' . $__min . ' 以上。</p>';
-    if ($__nt !== '') {
-        echo '<p style="line-height:1.8;color:#334155">' . $__nt . '</p>';
-    }
-    echo '<p style="line-height:1.8;color:#334155">换用兼容包，或让主机商把 PHP 版本升上去，'
-        . '站点就能正常装。</p></div></body></html>';
-    exit;
-}
+require __DIR__ . '/framework/VersionGuard.php';
+mini_version_guard(__DIR__ . '/storage/config/requirements.json');
 
 require __DIR__ . '/framework/Loader.php';
 \Mini\Loader::register();

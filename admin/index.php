@@ -5,6 +5,9 @@ declare(strict_types=1);
  * 所有动作在顶部 POST 分发，处理后重定向防重复提交；鉴权 30 天超时（滑动窗口）。
  * 渲染层使用 TailwindCSS（Play CDN，无构建工具）；PHP 逻辑与数据契约不变。
  */
+require __DIR__ . '/../framework/VersionGuard.php';
+mini_version_guard(__DIR__ . '/../storage/config/requirements.json');
+
 require __DIR__ . '/../framework/Loader.php';
 \Mini\Loader::register();
 
