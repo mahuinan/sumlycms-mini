@@ -1,6 +1,11 @@
 <?php
 
 /**
+ * 版本守卫要抢在解析请求路径之前：低版本上要先说清楚该换哪个包。
+ */
+require __DIR__ . '/framework/VersionGuard.php';
+mini_version_guard(__DIR__ . '/storage/config/requirements.json');
+/**
  * 通用前端控制器（Front Controller）—— 适用于**任何**能运行 PHP 的环境。
  *
  * 用法：

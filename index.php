@@ -1,5 +1,8 @@
 <?php
 
+// 版本守卫要抢在框架加载之前：框架里有 PHP 7+ 语法，低版本上会直接解析失败。
+require __DIR__ . '/framework/VersionGuard.php';
+mini_version_guard(__DIR__ . '/storage/config/requirements.json');
 require __DIR__ . '/framework/Loader.php';
 \Mini\Loader::register();
 use Mini\Config;
