@@ -110,15 +110,44 @@ jobs:
           cat notes.md
 
       - name: 创建 Release
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.v.outputs.tag }}
           TITLE: ${{ steps.v.outputs.title }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          LOG=release.log
+          : > "$LOG"
+          {
+            echo "### gh release create"
+            echo '```'
+          } >> "$LOG"
           gh release create "$TAG" dist/* \
             --title "$TITLE" \
             --notes-file notes.md \
-            --verify-tag
+            --verify-tag \
+            --repo "$GH_REPO" >> "$LOG" 2>&1
+          RC=$?
+          {
+            echo '```'
+            echo "### 退出码: $RC"
+            echo "### 工作目录: $(pwd)"
+            echo "### 待上传文件:"
+            ls -la dist
+            echo "### tag 引用检查:"
+            gh api "repos/$GH_REPO/git/ref/tags/$TAG" 2>&1 | head -20
+            echo "### token 权限:"
+            gh api "repos/$GH_REPO" --jq '.permissions' 2>&1 | head -20
+          } >> "$LOG"
+          cat "$LOG"
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::创建 Release 失败，诊断信息已写入 Issue"
+            gh issue create --repo "$GH_REPO" \
+              --title "Release 发布失败：$TAG" \
+              --body-file "$LOG" || true
+            exit 1
+          fi
           echo "--- Release 已创建 ---"
-          gh release view "$TAG"
+          gh release view "$TAG" --repo "$GH_REPO"
