@@ -16,6 +16,7 @@ use Mini\Auth;
 use Mini\Cache;
 use Mini\CollectService;
 use Mini\Config;
+use Mini\Content\ContentSync;
 use Mini\Env;
 use Mini\FileWriter;
 use Mini\GeoAudit;
@@ -1992,6 +1993,35 @@ if (Env::requestMethod() === 'POST') {
         case 'update_source':
             $__sr = (new UpdateManager())->setSource((string) ($_POST['source_url'] ?? ''));
             go('index.php?a=update&' . (!empty($__sr['ok']) ? 'ok=update_source_saved' : 'err=update_source_bad'));
+        // ===== 内容资产：检查 / 下载应用 / 人工合入 / 强制覆盖 =====
+        case 'content_check':
+            $__cs = (new ContentSync())->check(12);
+            go('index.php?a=content_sync&' . (!empty($__cs['ok'])
+                ? 'ok=content_checked'
+                : 'err=content_failed&m=' . urlencode((string) ($__cs['error'] ?? '内容通道不可用'))));
+        case 'content_apply':
+            if (!licenseActive()) { go('index.php?a=content_sync&err=content_license_required'); }
+            $__ca = (new ContentSync())->apply(12);
+            $__caMsg = '已更新 ' . count((array) ($__ca['applied'] ?? [])) . ' 项'
+                . (empty($__ca['pending']) ? '' : '，' . count((array) $__ca['pending']) . ' 项待人工合入');
+            go('index.php?a=content_sync&' . (!empty($__ca['ok'])
+                ? 'ok=content_applied&m=' . urlencode($__caMsg)
+                : 'err=content_failed&m=' . urlencode((string) ($__ca['error'] ?? '内容下发未完成'))));
+        case 'content_merge':
+            if (!licenseActive()) { go('index.php?a=content_sync&err=content_license_required'); }
+            $__cm = (new ContentSync())->merge((string) ($_POST['key'] ?? ''));
+            $__cmMsg = '已合入 ' . count((array) ($__cm['merged'] ?? [])) . ' 个条目'
+                . (empty($__cm['kept']) ? '' : '，保留本地 ' . count((array) $__cm['kept']) . ' 个');
+            go('index.php?a=content_sync&' . (!empty($__cm['ok'])
+                ? 'ok=content_merged&m=' . urlencode($__cmMsg)
+                : 'err=content_failed&m=' . urlencode((string) ($__cm['error'] ?? '合入未完成'))));
+        case 'content_force':
+            if (!licenseActive()) { go('index.php?a=content_sync&err=content_license_required'); }
+            if (($_POST['confirm'] ?? '') !== '1') { go('index.php?a=content_sync&err=content_confirm'); }
+            $__cf = (new ContentSync())->forceApply((string) ($_POST['key'] ?? ''));
+            go('index.php?a=content_sync&' . (!empty($__cf['ok'])
+                ? 'ok=content_applied&m=' . urlencode('已用总站版本覆盖本地')
+                : 'err=content_failed&m=' . urlencode((string) ($__cf['error'] ?? '覆盖失败'))));
         case 'backup':
             $zipFile = \Mini\Loader::root() . '/storage/temp/backup-' . date('Ymd-His') . '.zip';
             if (class_exists('ZipArchive')) {
@@ -3028,7 +3058,7 @@ function ic(): string {
 }
 
 function headerHtml(string $active): void {
-    global $site, $flash, $__updAuto;
+    global $site, $flash, $__updAuto, $__csBadge;
     $__free = !licenseActive();   // P2：未授权态才展示引导层；已授权零额外输出
     $nav = [
         'dashboard'=>['icon'=>'◧','label'=>'控制台'],
@@ -3041,9 +3071,11 @@ function headerHtml(string $active): void {
         'migrate'=>['icon'=>'⇩','label'=>'旧站迁移'],
         'license'=>['icon'=>'🔐','label'=>'授权管理'],
         'update'=>['icon'=>'⟳','label'=>'在线更新'],
+        'content_sync'=>['icon'=>'⇩','label'=>'内容资产'],
         'settings'=>['icon'=>'⚙','label'=>'设置'],
     ];
     if (!empty($__updAuto['has_update'])) { $nav['update']['badge'] = 1; }
+    if (!empty($__csBadge)) { $nav['content_sync']['badge'] = 1; }
     $label = $nav[$active]['label'] ?? '后台';
     echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -3328,6 +3360,26 @@ $a = (string) ($_GET['a'] ?? 'dashboard');
 // ===== 在线更新：每天最多一次静默检查（失败静默，绝不阻断后台；POST 请求已在上方 go() 退出）=====
 $__updAuto = ['has_update' => false];
 try { $__updAuto = (new UpdateManager())->autoCheck(); } catch (\Throwable $__ue) { /* 静默跳过 */ }
+
+// 内容资产红点：有待合入的条目，或本地版本落后于总站时提示
+$__csBadge = 0;
+try {
+    $__csState = (new ContentSync())->state();
+    if (!empty($__csState['pending'])) {
+        $__csBadge = 1;
+    } else {
+        $__csRemote = (isset($__csState['remote_manifest']['assets']) && is_array($__csState['remote_manifest']['assets']))
+            ? $__csState['remote_manifest']['assets'] : [];
+        $__csLocal = (isset($__csState['assets']) && is_array($__csState['assets'])) ? $__csState['assets'] : [];
+        foreach ($__csRemote as $__k => $__v) {
+            if ((string) ($__v['version'] ?? '') !== (string) ($__csLocal[$__k]['version'] ?? '')) {
+                $__csBadge = 1;
+                break;
+            }
+        }
+    }
+} catch (\Throwable $__cse) { /* 静默跳过 */ }
+
 if (isset($_GET['ok'])) {
     $msgs = ['saved'=>'已保存','deleted'=>'已删除','uploaded'=>'图片已上传','pwd'=>'密码已修改',
         'cache'=>'缓存已刷新','backup'=>'备份已生成','restore'=>'恢复完成','gen'=>'AI 生成完成',
@@ -3344,7 +3396,10 @@ if (isset($_GET['ok'])) {
         'update_checked'=>'已联网重新检查更新清单',
         'update_applied'=>'在线更新完成',
         'update_rolled_back'=>'已从升级备份回滚程序文件',
-        'update_source_saved'=>'更新源已保存，下次检查立即生效'];
+        'update_source_saved'=>'更新源已保存，下次检查立即生效',
+        'content_checked'=>'已向总站检查内容资产',
+        'content_applied'=>'内容资产已更新',
+        'content_merged'=>'总站新增条目已合入'];
     $flash = '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-700">'
         . '<span class="font-bold">✓</span><div><div>' . ($msgs[$_GET['ok']] ?? '完成')
         . (isset($_GET['m']) ? ' · ' . e((string) $_GET['m']) : '');
@@ -3380,7 +3435,10 @@ if (isset($_GET['err'])) {
         'update_license_required'=>'在线安装与回滚需商业授权，请先激活授权码',
         'update_confirm'=>'请先勾选确认再执行',
         'update_failed'=>'在线更新未完成',
-        'update_source_bad'=>'更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址'];
+        'update_source_bad'=>'更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址',
+        'content_failed'=>'内容资产同步未完成',
+        'content_license_required'=>'内容资产下发需商业授权，请先激活授权码',
+        'content_confirm'=>'请先勾选确认再强制覆盖本地内容'];
     $__errCode = (string) $_GET['err'];
     $__errText = ($emsg[$__errCode] ?? '操作失败')
         . (isset($_GET['m']) ? '：' . e((string) $_GET['m']) : '');
@@ -3485,6 +3543,16 @@ switch ($a) {
         $updSource    = $__um->source();
         $updLicensed  = licenseActive();
         include __DIR__ . '/views/update.php';
+        break;
+
+    // ===== 内容资产（总站持续下发的规则库 / 问答库 / 素材库）=====
+    case 'content_sync':
+        $__csync   = new ContentSync();
+        $__csState = $__csync->state();
+        $__csRows  = $__csync->assetRowsPublic();
+        $__csPend  = $__csync->pending();
+        $__csLic   = licenseActive();
+        include __DIR__ . '/views/content_sync.php';
         break;
 
     // ===== 设置 =====
