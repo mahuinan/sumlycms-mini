@@ -14,6 +14,7 @@ use Mini\Auth;
 use Mini\Cache;
 use Mini\CollectService;
 use Mini\Config;
+use Mini\Content\ContentSync;
 use Mini\Env;
 use Mini\FileWriter;
 use Mini\GeoAudit;
@@ -1950,6 +1951,33 @@ if (Env::requestMethod() === 'POST') {
         case 'update_source':
             $__sr = (new UpdateManager())->setSource((string) (isset($_POST['source_url']) ? $_POST['source_url'] : ''));
             go('index.php?a=update&' . (!empty($__sr['ok']) ? 'ok=update_source_saved' : 'err=update_source_bad'));
+        // ===== 内容资产：检查 / 下载应用 / 人工合入 / 强制覆盖 =====
+        case 'content_check':
+            $__cs = (new ContentSync())->check(12);
+            go('index.php?a=content_sync&' . (!empty($__cs['ok']) ? 'ok=content_checked' : 'err=content_failed&m=' . urlencode((string) (isset($__cs['error']) ? $__cs['error'] : '内容通道不可用'))));
+        case 'content_apply':
+            if (!licenseActive()) {
+                go('index.php?a=content_sync&err=content_license_required');
+            }
+            $__ca = (new ContentSync())->apply(12);
+            $__caMsg = '已更新 ' . count((array) (isset($__ca['applied']) ? $__ca['applied'] : [])) . ' 项' . (empty($__ca['pending']) ? '' : '，' . count((array) $__ca['pending']) . ' 项待人工合入');
+            go('index.php?a=content_sync&' . (!empty($__ca['ok']) ? 'ok=content_applied&m=' . urlencode($__caMsg) : 'err=content_failed&m=' . urlencode((string) (isset($__ca['error']) ? $__ca['error'] : '内容下发未完成'))));
+        case 'content_merge':
+            if (!licenseActive()) {
+                go('index.php?a=content_sync&err=content_license_required');
+            }
+            $__cm = (new ContentSync())->merge((string) (isset($_POST['key']) ? $_POST['key'] : ''));
+            $__cmMsg = '已合入 ' . count((array) (isset($__cm['merged']) ? $__cm['merged'] : [])) . ' 个条目' . (empty($__cm['kept']) ? '' : '，保留本地 ' . count((array) $__cm['kept']) . ' 个');
+            go('index.php?a=content_sync&' . (!empty($__cm['ok']) ? 'ok=content_merged&m=' . urlencode($__cmMsg) : 'err=content_failed&m=' . urlencode((string) (isset($__cm['error']) ? $__cm['error'] : '合入未完成'))));
+        case 'content_force':
+            if (!licenseActive()) {
+                go('index.php?a=content_sync&err=content_license_required');
+            }
+            if ((isset($_POST['confirm']) ? $_POST['confirm'] : '') !== '1') {
+                go('index.php?a=content_sync&err=content_confirm');
+            }
+            $__cf = (new ContentSync())->forceApply((string) (isset($_POST['key']) ? $_POST['key'] : ''));
+            go('index.php?a=content_sync&' . (!empty($__cf['ok']) ? 'ok=content_applied&m=' . urlencode('已用总站版本覆盖本地') : 'err=content_failed&m=' . urlencode((string) (isset($__cf['error']) ? $__cf['error'] : '覆盖失败'))));
         case 'backup':
             $zipFile = \Mini\Loader::root() . '/storage/temp/backup-' . date('Ymd-His') . '.zip';
             if (class_exists('ZipArchive')) {
@@ -2970,12 +2998,15 @@ function ic()
 }
 function headerHtml($active)
 {
-    global $site, $flash, $__updAuto;
+    global $site, $flash, $__updAuto, $__csBadge;
     $__free = !licenseActive();
     // P2：未授权态才展示引导层；已授权零额外输出
-    $nav = ['dashboard' => ['icon' => '◧', 'label' => '控制台'], 'content' => ['icon' => '▤', 'label' => '内容管理'], 'seo' => ['icon' => '🩺', 'label' => 'SEO·GEO'], 'aihealth' => ['icon' => '🧭', 'label' => 'AI 收录体检'], 'geofaq' => ['icon' => '📍', 'label' => '行业GEO问答'], 'ai' => ['icon' => '✦', 'label' => 'AI生成'], 'collect' => ['icon' => '🔍', 'label' => '内容智能采集'], 'migrate' => ['icon' => '⇩', 'label' => '旧站迁移'], 'license' => ['icon' => '🔐', 'label' => '授权管理'], 'update' => ['icon' => '⟳', 'label' => '在线更新'], 'settings' => ['icon' => '⚙', 'label' => '设置']];
+    $nav = ['dashboard' => ['icon' => '◧', 'label' => '控制台'], 'content' => ['icon' => '▤', 'label' => '内容管理'], 'seo' => ['icon' => '🩺', 'label' => 'SEO·GEO'], 'aihealth' => ['icon' => '🧭', 'label' => 'AI 收录体检'], 'geofaq' => ['icon' => '📍', 'label' => '行业GEO问答'], 'ai' => ['icon' => '✦', 'label' => 'AI生成'], 'collect' => ['icon' => '🔍', 'label' => '内容智能采集'], 'migrate' => ['icon' => '⇩', 'label' => '旧站迁移'], 'license' => ['icon' => '🔐', 'label' => '授权管理'], 'update' => ['icon' => '⟳', 'label' => '在线更新'], 'content_sync' => ['icon' => '⇩', 'label' => '内容资产'], 'settings' => ['icon' => '⚙', 'label' => '设置']];
     if (!empty($__updAuto['has_update'])) {
         $nav['update']['badge'] = 1;
+    }
+    if (!empty($__csBadge)) {
+        $nav['content_sync']['badge'] = 1;
     }
     $label = isset($nav[$active]['label']) ? $nav[$active]['label'] : '后台';
     echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">' . '<meta name="viewport" content="width=device-width, initial-scale=1">' . '<title>' . e($label) . ' - SumlyCMS Mini</title>' . '<link rel="stylesheet" href="assets/admin.css">' . ((isset($_GET['a']) ? $_GET['a'] : '') === 'edit' ? '<link rel="stylesheet" href="assets/vendor/tom-select/tom-select.min.css?v=2.3.1">' : '') . '<script src="https://cdn.tailwindcss.com"></script>' . '<script>if(window.tailwind){tailwind.config={theme:{extend:{fontFamily:{sans:["-apple-system","PingFang SC","Microsoft YaHei","sans-serif"]}}}};}</script>' . '</head><body class="bg-slate-50 text-slate-800 antialiased" style="font-size:14px">' . '<div class="flex min-h-screen">';
@@ -3206,8 +3237,27 @@ try {
 } catch (\Exception $__ue) {
     /* 静默跳过 */
 }
+// 内容资产红点：有待合入的条目，或本地版本落后于总站时提示
+$__csBadge = 0;
+try {
+    $__csState = (new ContentSync())->state();
+    if (!empty($__csState['pending'])) {
+        $__csBadge = 1;
+    } else {
+        $__csRemote = isset($__csState['remote_manifest']['assets']) && is_array($__csState['remote_manifest']['assets']) ? $__csState['remote_manifest']['assets'] : [];
+        $__csLocal = isset($__csState['assets']) && is_array($__csState['assets']) ? $__csState['assets'] : [];
+        foreach ($__csRemote as $__k => $__v) {
+            if ((string) (isset($__v['version']) ? $__v['version'] : '') !== (string) (isset($__csLocal[$__k]['version']) ? $__csLocal[$__k]['version'] : '')) {
+                $__csBadge = 1;
+                break;
+            }
+        }
+    }
+} catch (\Exception $__cse) {
+    /* 静默跳过 */
+}
 if (isset($_GET['ok'])) {
-    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成', 'accept' => '已采用并保存', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效'];
+    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成', 'accept' => '已采用并保存', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效', 'content_checked' => '已向总站检查内容资产', 'content_applied' => '内容资产已更新', 'content_merged' => '总站新增条目已合入'];
     $flash = '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-700">' . '<span class="font-bold">✓</span><div><div>' . (isset($msgs[$_GET['ok']]) ? $msgs[$_GET['ok']] : '完成') . (isset($_GET['m']) ? ' · ' . e((string) $_GET['m']) : '');
     if (isset($_GET['n']) && !isset($_GET['avg'])) {
         $flash .= '（' . e($_GET['n']) . ' 项';
@@ -3236,7 +3286,7 @@ if (isset($_GET['ok'])) {
     $flash .= '</div></div>';
 }
 if (isset($_GET['err'])) {
-    $emsg = ['slug' => 'slug 已存在', 'bad' => '参数错误', 'exists' => '文件已存在', 'protected' => '系统页面不可删除', 'upload' => '上传失败（仅 jpg/png/webp/gif，≤5MB）', 'pwd' => '当前密码错误', 'pwd2' => '新密码不一致或过短', 'zip' => 'ZipArchive 不可用', 'restore' => '恢复失败', 'ai_off' => 'AI 未启用或未配置密钥', 'accept' => '草稿无效', 'geo' => 'GEO 字段保存失败', 'geo_accept' => 'GEO 建议采纳失败或无有效建议', 'import' => '没有可导入的扫描结果，请先执行扫描', 'rules_bad' => '规则未保存：正则或 JSON 格式有误，请检查后重试', 'confirm' => '为防止误覆盖，请先勾选「我已了解覆盖风险，确认执行」再导入', 'admin_bad' => '管理员操作失败', 'license_confirm' => '请先勾选确认再清除授权', 'license_bad' => '授权操作失败', 'MISSING_LICENSE_KEY' => '请填写授权码', 'NO_PENDING_ACTIVATION' => '没有待确认的激活挑战', 'BAD_LICENSE_SIGNATURE' => '许可证签名校验失败', 'DOMAIN_NOT_COVERED' => '当前域名不在授权覆盖范围内', 'VERIFICATION_FAILED' => '域名所有权验证未通过', 'NETWORK_ERROR' => '无法连接授权中心', 'BAD_RESPONSE_SIGNATURE' => '授权中心响应签名校验失败', 'license_required' => '该功能需商业授权', 'update_license_required' => '在线安装与回滚需商业授权，请先激活授权码', 'update_confirm' => '请先勾选确认再执行', 'update_failed' => '在线更新未完成', 'update_source_bad' => '更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址'];
+    $emsg = ['slug' => 'slug 已存在', 'bad' => '参数错误', 'exists' => '文件已存在', 'protected' => '系统页面不可删除', 'upload' => '上传失败（仅 jpg/png/webp/gif，≤5MB）', 'pwd' => '当前密码错误', 'pwd2' => '新密码不一致或过短', 'zip' => 'ZipArchive 不可用', 'restore' => '恢复失败', 'ai_off' => 'AI 未启用或未配置密钥', 'accept' => '草稿无效', 'geo' => 'GEO 字段保存失败', 'geo_accept' => 'GEO 建议采纳失败或无有效建议', 'import' => '没有可导入的扫描结果，请先执行扫描', 'rules_bad' => '规则未保存：正则或 JSON 格式有误，请检查后重试', 'confirm' => '为防止误覆盖，请先勾选「我已了解覆盖风险，确认执行」再导入', 'admin_bad' => '管理员操作失败', 'license_confirm' => '请先勾选确认再清除授权', 'license_bad' => '授权操作失败', 'MISSING_LICENSE_KEY' => '请填写授权码', 'NO_PENDING_ACTIVATION' => '没有待确认的激活挑战', 'BAD_LICENSE_SIGNATURE' => '许可证签名校验失败', 'DOMAIN_NOT_COVERED' => '当前域名不在授权覆盖范围内', 'VERIFICATION_FAILED' => '域名所有权验证未通过', 'NETWORK_ERROR' => '无法连接授权中心', 'BAD_RESPONSE_SIGNATURE' => '授权中心响应签名校验失败', 'license_required' => '该功能需商业授权', 'update_license_required' => '在线安装与回滚需商业授权，请先激活授权码', 'update_confirm' => '请先勾选确认再执行', 'update_failed' => '在线更新未完成', 'update_source_bad' => '更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址', 'content_failed' => '内容资产同步未完成', 'content_license_required' => '内容资产下发需商业授权，请先激活授权码', 'content_confirm' => '请先勾选确认再强制覆盖本地内容'];
     $__errCode = (string) $_GET['err'];
     $__errText = (isset($emsg[$__errCode]) ? $emsg[$__errCode] : '操作失败') . (isset($_GET['m']) ? '：' . e((string) $_GET['m']) : '');
     if ($__errCode === 'update_license_required') {
@@ -3333,6 +3383,15 @@ switch ($a) {
         $updSource = $__um->source();
         $updLicensed = licenseActive();
         include __DIR__ . '/views/update.php';
+        break;
+    // ===== 内容资产（总站持续下发的规则库 / 问答库 / 素材库）=====
+    case 'content_sync':
+        $__csync = new ContentSync();
+        $__csState = $__csync->state();
+        $__csRows = $__csync->assetRowsPublic();
+        $__csPend = $__csync->pending();
+        $__csLic = licenseActive();
+        include __DIR__ . '/views/content_sync.php';
         break;
     // ===== 设置 =====
     case 'settings':
