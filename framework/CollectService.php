@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini;
 
@@ -18,103 +19,94 @@ namespace Mini;
  */
 final class CollectService
 {
-    private $config;
-    private $job = [];
-    const JOB_FILE = 'collect_job.json';
-    public function __construct($config)
+    private Config $config;
+    private array $job = [];
+    private const JOB_FILE = 'collect_job.json';
+
+    public function __construct(Config $config)
     {
         $this->config = $config;
     }
-    private function load()
+
+    private function load(): array
     {
-        if ($this->job) {
-            return $this->job;
-        }
+        if ($this->job) { return $this->job; }
         $raw = FileWriter::read('temp', self::JOB_FILE);
         $d = json_decode($raw, true);
         $this->job = is_array($d) ? $d : $this->blankJob();
         return $this->job;
     }
-    private function save()
+
+    private function save(): void
     {
         FileWriter::writeJson('temp', self::JOB_FILE, $this->job);
     }
-    private function blankJob()
+
+    private function blankJob(): array
     {
         return [
-            'status' => 'idle',
-            'source_url' => '',
-            'base_host' => '',
-            'options' => [],
-            'queue' => [],
-            'visited' => [],
-            'items' => [],
-            'fingerprints' => [],
-            // urlKey => 上次采集指纹（增量/变化对比基准）
+            'status' => 'idle', 'source_url' => '', 'base_host' => '',
+            'options' => [], 'queue' => [], 'visited' => [], 'items' => [],
+            'fingerprints' => [], // urlKey => 上次采集指纹（增量/变化对比基准）
             'progress' => ['total' => 0, 'done' => 0, 'message' => ''],
             'summary' => ['new' => 0, 'exists' => 0, 'failed' => 0, 'skipped' => 0],
             'created_at' => '',
         ];
     }
-    public function job()
-    {
-        return $this->load();
-    }
-    public function reset()
+
+    public function job(): array { return $this->load(); }
+
+    public function reset(): void
     {
         $this->job = $this->blankJob();
         $this->save();
     }
+
     /** 归一化 URL：仅接受 http/https */
-    private function normalizeUrl($url)
+    private function normalizeUrl(string $url): ?string
     {
         $url = trim($url);
-        if (!preg_match('#^https?://#i', $url)) {
-            return null;
-        }
+        if (!preg_match('#^https?://#i', $url)) { return null; }
         $parts = parse_url($url);
-        if (!is_array($parts) || empty($parts['host'])) {
-            return null;
-        }
+        if (!is_array($parts) || empty($parts['host'])) { return null; }
         $scheme = strtolower((string) $parts['scheme']);
         $host = strtolower((string) $parts['host']);
         $port = isset($parts['port']) ? ':' . $parts['port'] : '';
-        $path = (string) (isset($parts['path']) ? $parts['path'] : '/');
-        if ($path === '') {
-            $path = '/';
-        }
-        return $scheme . '://' . $host . $port . $path . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        $path = (string) ($parts['path'] ?? '/');
+        if ($path === '') { $path = '/'; }
+        return $scheme . '://' . $host . $port . $path
+            . (isset($parts['query']) ? '?' . $parts['query'] : '');
     }
+
     /**
      * 开始采集：抓取首页发现同域公开 URL，建立任务队列。
      * 严格遵守 robots.txt（respect_robots 强制 true），排除后台路径。
      */
-    public function start($sourceUrl, $options)
+    public function start(string $sourceUrl, array $options): array
     {
         $source = $this->normalizeUrl($sourceUrl);
         if ($source === null) {
             return ['ok' => false, 'error' => '请输入以 http:// 或 https:// 开头的有效网址'];
         }
-        $speedIn = (string) (isset($options['speed']) ? $options['speed'] : 'normal');
+
+        $speedIn = (string) ($options['speed'] ?? 'normal');
         $opts = [
-            'gen_summary' => !empty($options['gen_summary']),
-            'add_geo' => !empty($options['add_geo']),
-            'dedupe' => !empty($options['dedupe']),
+            'gen_summary'   => !empty($options['gen_summary']),
+            'add_geo'       => !empty($options['add_geo']),
+            'dedupe'        => !empty($options['dedupe']),
             'keep_existing' => !empty($options['keep_existing']),
-            'speed' => in_array($speedIn, ['normal', 'slow', 'slower'], true) ? $speedIn : 'normal',
-            'max_pages' => max(1, min(60, (int) (isset($options['max_pages']) ? $options['max_pages'] : 20))),
-            'depth' => max(0, min(4, (int) (isset($options['depth']) ? $options['depth'] : 2))),
-            'incremental' => !empty($options['incremental']),
-            // B5 增量：未变化页跳过
-            'path_prefix' => trim((string) (isset($options['path_prefix']) ? $options['path_prefix'] : '')),
-            // B1 目录前缀过滤
-            'url_list' => trim((string) (isset($options['url_list']) ? $options['url_list'] : '')),
+            'speed'         => in_array($speedIn, ['normal','slow','slower'], true) ? $speedIn : 'normal',
+            'max_pages'     => max(1, min(60, (int) ($options['max_pages'] ?? 20))),
+            'depth'         => max(0, min(4, (int) ($options['depth'] ?? 2))),
+            'incremental'   => !empty($options['incremental']),   // B5 增量：未变化页跳过
+            'path_prefix'   => trim((string) ($options['path_prefix'] ?? '')), // B1 目录前缀过滤
+            'url_list'      => trim((string) ($options['url_list'] ?? '')),    // B1 批量 URL（每行一个）
         ];
+
         $fetcher = new WebFetcher();
         $fetcher->config['max_pages'] = $opts['max_pages'];
         $fetcher->config['max_depth'] = $opts['depth'];
-        $fetcher->config['respect_robots'] = true;
-        // 严格遵守（用户决策）
+        $fetcher->config['respect_robots'] = true; // 严格遵守（用户决策）
         // 准备阶段（robots/sitemap/首页发现）收紧超时，避免用户长时间停在"准备中"
         $fetcher->config['timeout_connect'] = 8;
         $fetcher->config['timeout_total'] = 12;
@@ -122,19 +114,16 @@ final class CollectService
         if (!$fetcher->init($source)) {
             return ['ok' => false, 'error' => '无法解析源站主机，请检查网址'];
         }
+
         $queue = [];
         // B1 批量 URL 模式：直接采用用户提供的 URL 列表（每行一个），跳过站点发现
         if ($opts['url_list'] !== '') {
             $sourceHost = strtolower((string) parse_url($source, PHP_URL_HOST));
-            foreach (preg_split('/\r?\n/', $opts['url_list']) ? preg_split('/\r?\n/', $opts['url_list']) : [] as $line) {
+            foreach (preg_split('/\r?\n/', $opts['url_list']) ?: [] as $line) {
                 $u = $this->normalizeUrl(trim($line));
-                if ($u === null) {
-                    continue;
-                }
+                if ($u === null) { continue; }
                 // 批量 URL 同样强制同域，防止误采外站
-                if (strtolower((string) parse_url($u, PHP_URL_HOST)) !== $sourceHost) {
-                    continue;
-                }
+                if (strtolower((string) parse_url($u, PHP_URL_HOST)) !== $sourceHost) { continue; }
                 $queue[] = ['url' => $u, 'depth' => 0];
             }
             $sourceLabel = '批量 URL（' . count($queue) . ' 条）';
@@ -142,50 +131,42 @@ final class CollectService
             // 先尝试 sitemap 清单，再回退首页链接发现
             $sitemapUrls = $fetcher->loadSitemapUrls($source);
             if (!empty($sitemapUrls)) {
-                foreach ($sitemapUrls as $u) {
-                    $queue[] = ['url' => $u, 'depth' => 0];
-                }
+                foreach ($sitemapUrls as $u) { $queue[] = ['url' => $u, 'depth' => 0]; }
             } else {
                 $home = $fetcher->run(true);
-                foreach (isset($home['results']) ? $home['results'] : [] as $r) {
-                    $u = (string) (isset($r['url']) ? $r['url'] : '');
-                    if ($u !== '') {
-                        $queue[] = ['url' => $u, 'depth' => 0];
-                    }
+                foreach (($home['results'] ?? []) as $r) {
+                    $u = (string) ($r['url'] ?? '');
+                    if ($u !== '') { $queue[] = ['url' => $u, 'depth' => 0]; }
                 }
             }
             // 保证首页在队列里（用于"首页简介"识别）
             $hasHome = false;
             foreach ($queue as $q) {
-                if (rtrim((string) $q['url'], '/') === rtrim($source, '/')) {
-                    $hasHome = true;
-                    break;
-                }
+                if (rtrim((string) $q['url'], '/') === rtrim($source, '/')) { $hasHome = true; break; }
             }
-            if (!$hasHome) {
-                array_unshift($queue, ['url' => $source, 'depth' => 0]);
-            }
+            if (!$hasHome) { array_unshift($queue, ['url' => $source, 'depth' => 0]); }
             $sourceLabel = $source;
         }
+
         // B1 目录前缀过滤：仅保留 path 以指定前缀开头的 URL
         if ($opts['path_prefix'] !== '') {
             $prefix = '/' . trim($opts['path_prefix'], '/');
             $queue = array_values(array_filter($queue, static function ($q) use ($prefix) {
-                $path = (string) (($__cg56_1 = parse_url((string) $q['url'], PHP_URL_PATH)) !== null ? $__cg56_1 : '/');
+                $path = (string) (parse_url((string) $q['url'], PHP_URL_PATH) ?? '/');
                 return $path === $prefix || str_starts_with($path, $prefix . '/');
             }));
         }
         if ($queue === []) {
             return ['ok' => false, 'error' => '未找到可采集的 URL。请检查网址/批量列表/目录前缀是否正确。'];
         }
+
         // B5 增量基准：从上一次已完成任务的指纹库继承，作为"未变化"比对依据
         $baseline = [];
         if ($opts['incremental']) {
             $prev = json_decode(FileWriter::read('temp', 'collect_fingerprints.json'), true);
-            if (is_array($prev)) {
-                $baseline = $prev;
-            }
+            if (is_array($prev)) { $baseline = $prev; }
         }
+
         $this->job = $this->blankJob();
         $this->job['status'] = 'running';
         $this->job['source_url'] = $sourceLabel;
@@ -193,13 +174,18 @@ final class CollectService
         $this->job['options'] = $opts;
         $this->job['queue'] = $queue;
         $this->job['fingerprints'] = $baseline;
-        $this->job['progress'] = ['total' => min(count($queue), $opts['max_pages']), 'done' => 0, 'message' => '正在准备采集…'];
+        $this->job['progress'] = [
+            'total' => min(count($queue), $opts['max_pages']),
+            'done' => 0,
+            'message' => '正在准备采集…',
+        ];
         $this->job['created_at'] = date('Y-m-d H:i:s');
         $this->save();
         return ['ok' => true, 'total' => $this->job['progress']['total']];
     }
+
     /** 抓一批（默认3页）：返回本批新增结果，进度实时回写 */
-    public function step($batch = 3)
+    public function step(int $batch = 3): array
     {
         $job = $this->load();
         if ($job['status'] !== 'running') {
@@ -209,47 +195,43 @@ final class CollectService
         if (empty($queue)) {
             $job['status'] = 'done';
             $job['progress']['message'] = '采集完成';
-            $this->job = $job;
-            $this->save();
+            $this->job = $job; $this->save();
             return ['ok' => true, 'done' => true, 'items' => []];
         }
+
         $take = array_splice($queue, 0, max(1, min(5, $batch)));
         $job['queue'] = $queue;
+
         $fetcher = new WebFetcher();
         $fetcher->config['max_pages'] = count($take);
         $fetcher->config['max_depth'] = 0;
         $fetcher->config['respect_robots'] = true;
-        $fetcher->setSpeedMode(isset($job['options']['speed']) ? $job['options']['speed'] : 'normal');
+        $fetcher->setSpeedMode($job['options']['speed'] ?? 'normal');
         // 初始化 baseHost（不把起始页当页面抓）：仅取主机名
-        $fetcher->baseHost = (string) (isset($job['base_host']) ? $job['base_host'] : '');
-        $urls = array_map(static function ($x) {
-            return (string) $x['url'];
-        }, $take);
+        $fetcher->baseHost = (string) ($job['base_host'] ?? '');
+        $urls = array_map(static fn($x) => (string) $x['url'], $take);
         $fetcher->enqueueUrls($urls, 0);
         $report = $fetcher->run(false);
+
         // 建立 url → result 映射
         $byUrl = [];
-        foreach (isset($report['results']) ? $report['results'] : [] as $r) {
-            $byUrl[$this->urlKey((string) (isset($r['url']) ? $r['url'] : ''))] = $r;
+        foreach (($report['results'] ?? []) as $r) {
+            $byUrl[$this->urlKey((string) ($r['url'] ?? ''))] = $r;
         }
+
         $batchItems = [];
-        $index = Cache::index();
-        // 现有内容（去重基准）
+        $index = Cache::index(); // 现有内容（去重基准）
         $stepOpts = $job['options'];
-        $stepOpts['_fingerprints'] = isset($job['fingerprints']) ? $job['fingerprints'] : [];
-        // 增量基准（含前序批次累积）
-        $seenFps = [];
-        // 本次任务内已采集正文指纹（B4 批次内去重）
-        foreach (isset($job['items']) ? $job['items'] : [] as $it) {
-            if (!empty($it['fingerprint'])) {
-                $seenFps[$it['fingerprint']] = true;
-            }
+        $stepOpts['_fingerprints'] = $job['fingerprints'] ?? []; // 增量基准（含前序批次累积）
+        $seenFps = []; // 本次任务内已采集正文指纹（B4 批次内去重）
+        foreach (($job['items'] ?? []) as $it) {
+            if (!empty($it['fingerprint'])) { $seenFps[$it['fingerprint']] = true; }
         }
         foreach ($take as $q) {
             $url = (string) $q['url'];
             $key = $this->urlKey($url);
             $stepOpts['_seen_fps'] = $seenFps;
-            $item = $this->processOne($url, isset($byUrl[$key]) ? $byUrl[$key] : null, $fetcher, $index, $stepOpts);
+            $item = $this->processOne($url, $byUrl[$key] ?? null, $fetcher, $index, $stepOpts);
             // 记录本次指纹到任务库（无论状态，供后续批次做增量/变化对比）
             if (!empty($item['fingerprint'])) {
                 $job['fingerprints'][$key] = $item['fingerprint'];
@@ -257,10 +239,13 @@ final class CollectService
             }
             $job['items'][] = $item;
             $batchItems[] = $item;
-            $bucket = $item['status'] === 'new' ? 'new' : ($item['status'] === 'exists' ? 'exists' : ($item['status'] === 'skipped' ? 'skipped' : 'failed'));
-            $job['summary'][$bucket] = (isset($job['summary'][$bucket]) ? $job['summary'][$bucket] : 0) + 1;
+            $bucket = $item['status'] === 'new' ? 'new'
+                    : ($item['status'] === 'exists' ? 'exists'
+                    : ($item['status'] === 'skipped' ? 'skipped' : 'failed'));
+            $job['summary'][$bucket] = ($job['summary'][$bucket] ?? 0) + 1;
             $job['progress']['done']++;
         }
+
         $job['progress']['message'] = '已处理 ' . $job['progress']['done'] . '/' . $job['progress']['total'] . ' 页';
         if (empty($job['queue'])) {
             $job['status'] = 'done';
@@ -268,60 +253,58 @@ final class CollectService
         }
         $this->job = $job;
         $this->save();
-        return ['ok' => true, 'done' => $job['status'] === 'done', 'items' => $batchItems, 'progress' => $job['progress'], 'summary' => $job['summary']];
+        return ['ok' => true, 'done' => $job['status'] === 'done', 'items' => $batchItems,
+                'progress' => $job['progress'], 'summary' => $job['summary']];
     }
-    private function urlKey($url)
+
+    private function urlKey(string $url): string
     {
-        return rtrim(($__cg56_2 = preg_replace('~[?#].*$~', '', $url)) !== null ? $__cg56_2 : $url, '/');
+        return rtrim(preg_replace('~[?#].*$~', '', $url) ?? $url, '/');
     }
+
     /** 识别页面类型（规则优先） */
-    private function detectType($url, $title, $h1, $heads)
+    private function detectType(string $url, string $title, string $h1, array $heads): string
     {
         $path = strtolower((string) parse_url($url, PHP_URL_PATH));
         $seg = array_values(array_filter(explode('/', trim($path, '/')), 'strlen'));
-        $first = (string) (isset($seg[0]) ? $seg[0] : '');
+        $first = (string) ($seg[0] ?? '');
         // URL 段优先
-        $map = ['about' => 'about', 'aboutus' => 'about', 'company' => 'about', 'intro' => 'about', 'product' => 'product', 'products' => 'product', 'goods' => 'product', 'service' => 'service', 'services' => 'service', 'case' => 'case', 'cases' => 'case', 'project' => 'case', 'projects' => 'case', 'news' => 'article', 'article' => 'article', 'articles' => 'article', 'blog' => 'article', 'faq' => 'faq', 'help' => 'faq', 'contact' => 'contact', 'contactus' => 'contact'];
+        $map = [
+            'about'=>'about', 'aboutus'=>'about', 'company'=>'about', 'intro'=>'about',
+            'product'=>'product', 'products'=>'product', 'goods'=>'product',
+            'service'=>'service', 'services'=>'service',
+            'case'=>'case', 'cases'=>'case', 'project'=>'case', 'projects'=>'case',
+            'news'=>'article', 'article'=>'article', 'articles'=>'article', 'blog'=>'article',
+            'faq'=>'faq', 'help'=>'faq',
+            'contact'=>'contact', 'contactus'=>'contact',
+        ];
         if ($first !== '' && isset($map[$first])) {
             // 栏目列表页（无二级段）通常是列表，归为列表型页面
             return $map[$first];
         }
-        if ($path === '' || $path === '/') {
-            return 'home';
-        }
+        if ($path === '' || $path === '/') { return 'home'; }
         // 标题/标题层级兜底
         $blob = mb_strtolower($title . ' ' . $h1 . ' ' . implode(' ', $heads));
-        if (str_contains($blob, '关于') || str_contains($blob, 'about')) {
-            return 'about';
-        }
-        if (str_contains($blob, '联系') || str_contains($blob, 'contact')) {
-            return 'contact';
-        }
-        if (str_contains($blob, '常见') || str_contains($blob, 'faq')) {
-            return 'faq';
-        }
-        if (str_contains($blob, '案例') || str_contains($blob, 'case')) {
-            return 'case';
-        }
-        if (str_contains($blob, '产品') || str_contains($blob, 'product')) {
-            return 'product';
-        }
+        if (str_contains($blob, '关于') || str_contains($blob, 'about')) { return 'about'; }
+        if (str_contains($blob, '联系') || str_contains($blob, 'contact')) { return 'contact'; }
+        if (str_contains($blob, '常见') || str_contains($blob, 'faq')) { return 'faq'; }
+        if (str_contains($blob, '案例') || str_contains($blob, 'case')) { return 'case'; }
+        if (str_contains($blob, '产品') || str_contains($blob, 'product')) { return 'product'; }
         return 'page';
     }
+
     /** 清洗正文：去导航/页脚噪声，保留段落标题；同时提取图片 Alt 与内容指纹 */
-    private function extractBody($html)
+    private function extractBody(string $html): array
     {
         $dom = new \DOMDocument();
         @$dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'));
         $xp = new \DOMXPath($dom);
         // lastmod：优先 <meta article:modified_time / last-modified>，取不到留空
         $lastmod = '';
-        foreach (['//meta[@property="article:modified_time"]/@content', '//meta[@name="last-modified"]/@content', '//meta[@name="date"]/@content', '//time[@datetime]/@datetime'] as $q) {
+        foreach (['//meta[@property="article:modified_time"]/@content', '//meta[@name="last-modified"]/@content',
+                  '//meta[@name="date"]/@content', '//time[@datetime]/@datetime'] as $q) {
             $node = $xp->query($q)->item(0);
-            if ($node && trim($node->nodeValue) !== '') {
-                $lastmod = trim($node->nodeValue);
-                break;
-            }
+            if ($node && trim($node->nodeValue) !== '') { $lastmod = trim($node->nodeValue); break; }
         }
         foreach ($xp->query('//script|//style|//nav|//header|//footer|//aside|//noscript|//form') as $n) {
             $n->nodeValue = '';
@@ -329,59 +312,50 @@ final class CollectService
         $titleNode = $xp->query('//title')->item(0);
         $title = $titleNode ? trim($titleNode->textContent) : '';
         // 清理常见标题冗余后缀
-        $title = ($__cg56_3 = preg_replace('#\s*[-|_\x{2013}\x{2014}]\s*[^-\x{2013}\x{2014}]{2,20}$#u', '', $title)) !== null ? $__cg56_3 : $title;
+        $title = preg_replace('#\s*[-|_\x{2013}\x{2014}]\s*[^-\x{2013}\x{2014}]{2,20}$#u', '', $title) ?? $title;
         $h1Node = $xp->query('//h1')->item(0);
         $h1 = $h1Node ? trim($h1Node->textContent) : '';
         $heads = [];
         foreach ($xp->query('//h1|//h2|//h3') as $h) {
-            $t = trim(($__cg56_4 = preg_replace('/\s+/', ' ', $h->textContent)) !== null ? $__cg56_4 : '');
-            if ($t !== '') {
-                $heads[] = $t;
-            }
+            $t = trim(preg_replace('/\s+/', ' ', $h->textContent) ?? '');
+            if ($t !== '') { $heads[] = $t; }
         }
         $paras = [];
         foreach ($xp->query('//p|//li|//h2|//h3') as $p) {
-            $t = trim(($__cg56_5 = preg_replace('/\s+/', ' ', $p->textContent)) !== null ? $__cg56_5 : '');
-            if (mb_strlen($t) > 8) {
-                $paras[] = $t;
-            }
+            $t = trim(preg_replace('/\s+/', ' ', $p->textContent) ?? '');
+            if (mb_strlen($t) > 8) { $paras[] = $t; }
         }
         // 去重相邻重复段落
-        $uniq = [];
-        $last = '';
-        foreach ($paras as $p) {
-            if ($p !== $last) {
-                $uniq[] = $p;
-                $last = $p;
-            }
-        }
+        $uniq = []; $last = '';
+        foreach ($paras as $p) { if ($p !== $last) { $uniq[] = $p; $last = $p; } }
         $body = mb_substr(implode("\n\n", $uniq), 0, 6000);
         // B2 图片及 Alt 提取：只取正文区 <img>，过滤 data:/空白 src
         $images = [];
         foreach ($xp->query('//img') as $img) {
             $src = trim($img->getAttribute('src'));
-            if ($src === '' || str_starts_with($src, 'data:')) {
-                continue;
-            }
+            if ($src === '' || str_starts_with($src, 'data:')) { continue; }
             $alt = trim($img->getAttribute('alt'));
             $images[] = ['src' => $src, 'alt' => $alt];
         }
         // B3 内容指纹：正文归一化（去空白差异）后 md5，用于去重与增量比对
-        $normalized = ($__cg56_6 = preg_replace('/\s+/u', '', $body)) !== null ? $__cg56_6 : $body;
+        $normalized = preg_replace('/\s+/u', '', $body) ?? $body;
         $fingerprint = md5($normalized);
-        return ['title' => $title, 'h1' => $h1, 'headings' => $heads, 'body' => $body, 'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint];
+        return ['title' => $title, 'h1' => $h1, 'headings' => $heads, 'body' => $body,
+                'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint];
     }
+
     /** ASCII 化（不返回空值兜底，调用方决定兜底策略） */
-    private function asciiSlug($s)
+    private function asciiSlug(string $s): string
     {
-        $s = ($__cg56_7 = preg_replace('/[^a-zA-Z0-9]+/', '-', strtolower($s))) !== null ? $__cg56_7 : '';
+        $s = preg_replace('/[^a-zA-Z0-9]+/', '-', strtolower($s)) ?? '';
         return trim($s, '-');
     }
+
     /** 从源 URL 路径提取可读 slug（如 /products/cnc.html → cnc） */
-    private function slugFromUrl($url)
+    private function slugFromUrl(string $url): string
     {
-        $path = (string) (($__cg56_8 = parse_url($url, PHP_URL_PATH)) !== null ? $__cg56_8 : '');
-        $path = ($__cg56_9 = preg_replace('#\.[a-z0-9]+$#i', '', trim($path, '/'))) !== null ? $__cg56_9 : trim($path, '/');
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $path = preg_replace('#\.[a-z0-9]+$#i', '', trim($path, '/')) ?? trim($path, '/');
         $segs = array_values(array_filter(explode('/', $path), 'strlen'));
         // 优先取末段（具体页面名），若是栏目 index 则取父段
         for ($i = count($segs) - 1; $i >= 0; $i--) {
@@ -392,33 +366,30 @@ final class CollectService
         }
         return '';
     }
+
     /** 生成显示用 slug：ASCII 标题 → URL 路径 → hash（纯中文标题不再产生随机 hash） */
-    private function slugify($s, $url = '')
+    private function slugify(string $s, string $url = ''): string
     {
         $slug = $this->asciiSlug($s);
-        if ($slug === '' && $url !== '') {
-            $slug = $this->slugFromUrl($url);
-        }
+        if ($slug === '' && $url !== '') { $slug = $this->slugFromUrl($url); }
         return $slug !== '' ? mb_substr($slug, 0, 48) : 'item-' . substr(md5($s . $url . uniqid('', true)), 0, 8);
     }
+
     /** 判断与现有内容是否重复 */
-    private function isDuplicate($index, $slug, $title)
+    private function isDuplicate(array $index, string $slug, string $title): bool
     {
         $t = mb_strtolower(trim($title));
         foreach ($index as $en) {
-            if ((isset($en['slug']) ? $en['slug'] : '') === $slug) {
-                return true;
-            }
-            if ($t !== '' && mb_strtolower(trim((string) (isset($en['title']) ? $en['title'] : ''))) === $t) {
-                return true;
-            }
+            if (($en['slug'] ?? '') === $slug) { return true; }
+            if ($t !== '' && mb_strtolower(trim((string) ($en['title'] ?? ''))) === $t) { return true; }
         }
         return false;
     }
+
     /** AI 优先 + 规则回退：摘要与 SEO 描述 */
-    private function summarize($title, $body, $h1)
+    private function summarize(string $title, string $body, string $h1): array
     {
-        $plain = trim(($__cg56_10 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_10 : '');
+        $plain = trim(preg_replace('/\s+/', ' ', $body) ?? '');
         $fallbackSummary = mb_substr($plain, 0, 120);
         $fallbackSeo = mb_substr($plain, 0, 155);
         $client = AIClient::fromConfig($this->config);
@@ -427,196 +398,228 @@ final class CollectService
         }
         try {
             $sample = mb_substr($plain, 0, 1200);
-            $prompt = "你是SEO编辑。根据以下内容，严格输出三行（每行一个字段，不要多余文字）：\n" . "摘要：用40-80字概括核心内容\n" . "SEO标题：不超过30字、含核心关键词的标题\n" . "SEO描述：不超过155字、自然含关键词的描述\n\n" . "页面标题：" . $title . "\n正文：" . $sample;
+            $prompt = "你是SEO编辑。根据以下内容，严格输出三行（每行一个字段，不要多余文字）：\n"
+                . "摘要：用40-80字概括核心内容\n"
+                . "SEO标题：不超过30字、含核心关键词的标题\n"
+                . "SEO描述：不超过155字、自然含关键词的描述\n\n"
+                . "页面标题：" . $title . "\n正文：" . $sample;
             $text = $client->generate($prompt);
-            $summary = $fallbackSummary;
-            $seoTitle = $title;
-            $seoDesc = $fallbackSeo;
+            $summary = $fallbackSummary; $seoTitle = $title; $seoDesc = $fallbackSeo;
             foreach (explode("\n", $text) as $line) {
                 $line = trim($line);
-                if (preg_match('#^摘要[：:]\s*(.+)$#u', $line, $m)) {
-                    $summary = trim($m[1]);
-                } elseif (preg_match('#^SEO\s*标题[：:]\s*(.+)$#iu', $line, $m)) {
-                    $seoTitle = trim($m[1]);
-                } elseif (preg_match('#^SEO\s*描述[：:]\s*(.+)$#iu', $line, $m)) {
-                    $seoDesc = trim($m[1]);
-                }
+                if (preg_match('#^摘要[：:]\s*(.+)$#u', $line, $m)) { $summary = trim($m[1]); }
+                elseif (preg_match('#^SEO\s*标题[：:]\s*(.+)$#iu', $line, $m)) { $seoTitle = trim($m[1]); }
+                elseif (preg_match('#^SEO\s*描述[：:]\s*(.+)$#iu', $line, $m)) { $seoDesc = trim($m[1]); }
             }
-            return ['summary' => mb_substr($summary, 0, 160), 'seo_title' => mb_substr($seoTitle !== '' ? $seoTitle : $title, 0, 60), 'seo_desc' => mb_substr($seoDesc, 0, 160), 'via' => 'ai'];
+            return [
+                'summary' => mb_substr($summary, 0, 160),
+                'seo_title' => mb_substr($seoTitle !== '' ? $seoTitle : $title, 0, 60),
+                'seo_desc' => mb_substr($seoDesc, 0, 160),
+                'via' => 'ai',
+            ];
         } catch (\Throwable $e) {
             return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule'];
         }
     }
+
     /** 处理单个 URL：抓取结果 → 采集项 */
-    private function processOne($url, $result, $fetcher, $index, $opts)
+    private function processOne(string $url, ?array $result, WebFetcher $fetcher, array $index, array $opts): array
     {
         $base = ['url' => $url, 'time' => date('Y-m-d H:i:s')];
         // 跳过后台/敏感路径（严格遵守）
         if ($result === null) {
-            $skippedList = isset($fetcher->visited[$url]) ? $fetcher->visited[$url] : [];
-            $reason = (string) (isset($skippedList['skipped']) ? $skippedList['skipped'] : '');
+            $skippedList = $fetcher->visited[$url] ?? [];
+            $reason = (string) ($skippedList['skipped'] ?? '');
             if ($reason === 'robots' || $reason === 'excluded_path') {
-                return $base + ['status' => 'skipped', 'title' => '非公开页面', 'type' => 'skip', 'reason' => $reason === 'robots' ? 'robots.txt 禁止抓取' : '后台/非公开路径，已跳过', 'message' => '跳过 · 非公开页面'];
+                return $base + ['status' => 'skipped', 'title' => '非公开页面',
+                    'type' => 'skip', 'reason' => $reason === 'robots' ? 'robots.txt 禁止抓取' : '后台/非公开路径，已跳过',
+                    'message' => '跳过 · 非公开页面'];
             }
-            return $base + ['status' => 'failed', 'title' => $this->slugify(parse_url($url, PHP_URL_PATH) ? parse_url($url, PHP_URL_PATH) : 'page'), 'type' => 'unknown', 'reason' => '抓取失败', 'message' => '抓取失败 · 可手动补入'];
+            return $base + ['status' => 'failed', 'title' => $this->slugify(parse_url($url, PHP_URL_PATH) ?: 'page'),
+                'type' => 'unknown', 'reason' => '抓取失败', 'message' => '抓取失败 · 可手动补入'];
         }
         if (empty($result['success'])) {
-            return $base + ['status' => 'failed', 'title' => $this->slugify(parse_url($url, PHP_URL_PATH) ? parse_url($url, PHP_URL_PATH) : 'page'), 'type' => 'unknown', 'reason' => (string) (isset($result['error']) ? $result['error'] : '未知错误'), 'message' => '抓取失败 · 可手动补入'];
+            return $base + ['status' => 'failed', 'title' => $this->slugify(parse_url($url, PHP_URL_PATH) ?: 'page'),
+                'type' => 'unknown', 'reason' => (string) ($result['error'] ?? '未知错误'),
+                'message' => '抓取失败 · 可手动补入'];
         }
-        $extract = $this->extractBody((string) (isset($result['content']) ? $result['content'] : ''));
-        $fingerprint = (string) (isset($extract['fingerprint']) ? $extract['fingerprint'] : '');
-        $lastmod = (string) (isset($extract['lastmod']) ? $extract['lastmod'] : '');
-        $images = isset($extract['images']) ? $extract['images'] : [];
+
+        $extract = $this->extractBody((string) ($result['content'] ?? ''));
+        $fingerprint = (string) ($extract['fingerprint'] ?? '');
+        $lastmod = (string) ($extract['lastmod'] ?? '');
+        $images = $extract['images'] ?? [];
         $urlKey = $this->urlKey($url);
-        $prevFp = (string) (isset($opts['_fingerprints'][$urlKey]) ? $opts['_fingerprints'][$urlKey] : '');
+        $prevFp = (string) ($opts['_fingerprints'][$urlKey] ?? '');
+
         // B5 增量：已采集过且正文指纹未变 → 跳过，不重复入库
         if (!empty($opts['incremental']) && $prevFp !== '' && $prevFp === $fingerprint) {
-            return $base + ['status' => 'skipped', 'title' => $extract['h1'] !== '' ? $extract['h1'] : $extract['title'], 'type' => 'skip', 'reason' => 'unchanged', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'message' => '内容未变化 · 增量跳过', 'changed' => false];
+            return $base + ['status' => 'skipped', 'title' => $extract['h1'] !== '' ? $extract['h1'] : $extract['title'],
+                'type' => 'skip', 'reason' => 'unchanged', 'fingerprint' => $fingerprint,
+                'lastmod' => $lastmod, 'message' => '内容未变化 · 增量跳过',
+                'changed' => false];
         }
         // B6 变化对比：指纹不同则标记变化（供前端提示，不改变入库流程）
-        $changed = $prevFp !== '' && $prevFp !== $fingerprint;
+        $changed = ($prevFp !== '' && $prevFp !== $fingerprint);
+
         $title = $extract['h1'] !== '' ? $extract['h1'] : $extract['title'];
-        if ($title === '') {
-            $title = $this->slugify((string) (parse_url($url, PHP_URL_PATH) ? parse_url($url, PHP_URL_PATH) : 'page'), $url);
-        }
+        if ($title === '') { $title = $this->slugify((string) (parse_url($url, PHP_URL_PATH) ?: 'page'), $url); }
         $type = $this->detectType($url, $extract['title'], $extract['h1'], $extract['headings']);
         // 中文标题 asciiSlug 为空时，自动回退到 URL 路径（可读、SEO 友好）
         $slug = $this->slugify($title, $url);
-        if ($type === 'home') {
-            $slug = 'home';
-        } elseif ($type === 'about') {
-            $slug = 'about';
-        } elseif ($type === 'contact') {
-            $slug = 'contact';
-        } elseif ($type === 'faq') {
-            $slug = 'faq';
-        }
+        if ($type === 'home') { $slug = 'home'; }
+        elseif ($type === 'about') { $slug = 'about'; }
+        elseif ($type === 'contact') { $slug = 'contact'; }
+        elseif ($type === 'faq') { $slug = 'faq'; }
+
         // 去重 / 冲突：默认保留现有，跳过（B4：额外比对本次批次内已出现的正文指纹）
         if (!empty($opts['dedupe'])) {
             if ($this->isDuplicate($index, $slug, $title)) {
-                return $base + ['status' => 'exists', 'title' => $title, 'type' => $type, 'slug' => $slug, 'fingerprint' => $fingerprint, 'message' => '内容已存在 · 保留现有，跳过更新'];
+                return $base + ['status' => 'exists', 'title' => $title, 'type' => $type,
+                    'slug' => $slug, 'fingerprint' => $fingerprint,
+                    'message' => '内容已存在 · 保留现有，跳过更新'];
             }
             if ($fingerprint !== '' && !empty($opts['_seen_fps'][$fingerprint])) {
-                return $base + ['status' => 'exists', 'title' => $title, 'type' => $type, 'slug' => $slug, 'fingerprint' => $fingerprint, 'message' => '正文与已采集页面重复 · 跳过'];
+                return $base + ['status' => 'exists', 'title' => $title, 'type' => $type,
+                    'slug' => $slug, 'fingerprint' => $fingerprint,
+                    'message' => '正文与已采集页面重复 · 跳过'];
             }
         }
+
         // 摘要/SEO：AI 优先，规则回退
-        $ai = $opts['gen_summary'] ? $this->summarize($title, $extract['body'], $extract['h1']) : ['summary' => mb_substr($extract['body'], 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($extract['body'], 0, 155), 'via' => 'rule'];
+        $ai = $opts['gen_summary']
+            ? $this->summarize($title, $extract['body'], $extract['h1'])
+            : ['summary' => mb_substr($extract['body'], 0, 120), 'seo_title' => $title,
+               'seo_desc' => mb_substr($extract['body'], 0, 155), 'via' => 'rule'];
+
         // GEO 页面级：继承站点默认（当前为空），可编辑
-        $geo = ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false];
+        $geo = ['geo_service_area'=>'', 'geo_keywords'=>'', 'geo_region_tag'=>'', 'geo_hide_from_llms'=>false];
+
         $targetDir = $this->targetDir($type);
-        return $base + ['status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'], 'via' => $ai['via'], 'geo' => $geo, 'body' => $extract['body'], 'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images, 'changed' => $changed];
+        return $base + [
+            'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug,
+            'target_file' => $targetDir . '/' . $slug . '.md',
+            'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'],
+            'via' => $ai['via'], 'geo' => $geo,             'body' => $extract['body'],
+            'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库',
+            'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images,
+            'changed' => $changed,
+        ];
     }
-    private function targetDir($type)
+
+    private function targetDir(string $type): string
     {
-        return $type === 'product' ? 'products' : ($type === 'service' ? 'services' : ($type === 'case' ? 'cases' : ($type === 'article' ? 'articles' : ($type === 'faq' ? 'faqs' : 'pages'))));
+        return match ($type) {
+            'product' => 'products', 'service' => 'services', 'case' => 'cases',
+            'article' => 'articles', 'faq' => 'faqs',
+            default => 'pages',
+        };
     }
+
     /** 手动补入失败页 */
-    public function addManual($url, $title, $body, $type)
+    public function addManual(string $url, string $title, string $body, string $type): array
     {
         $job = $this->load();
-        $title = trim($title);
-        $body = trim($body);
+        $title = trim($title); $body = trim($body);
         if ($title === '' || $body === '') {
             return ['ok' => false, 'error' => '标题和正文不能为空'];
         }
         $slug = $this->slugify($title);
         $targetDir = $this->targetDir($type);
-        $job['items'][] = ['url' => trim($url), 'time' => date('Y-m-d H:i:s'), 'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => mb_substr(($__cg56_11 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_11 : '', 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual', 'geo' => ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false], 'body' => $body, 'headings' => [], 'message' => '手动补入 · 待确认入库'];
-        $job['summary']['new'] = (isset($job['summary']['new']) ? $job['summary']['new'] : 0) + 1;
-        $this->job = $job;
-        $this->save();
+        $job['items'][] = [
+            'url' => trim($url), 'time' => date('Y-m-d H:i:s'),
+            'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug,
+            'target_file' => $targetDir . '/' . $slug . '.md',
+            'summary' => mb_substr(preg_replace('/\s+/', ' ', $body) ?? '', 0, 120),
+            'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual',
+            'geo' => ['geo_service_area'=>'','geo_keywords'=>'','geo_region_tag'=>'','geo_hide_from_llms'=>false],
+            'body' => $body, 'headings' => [], 'message' => '手动补入 · 待确认入库',
+        ];
+        $job['summary']['new'] = ($job['summary']['new'] ?? 0) + 1;
+        $this->job = $job; $this->save();
         return ['ok' => true];
     }
+
     /** 删除单个待入库项 */
-    public function deleteItem($idx)
+    public function deleteItem(int $idx): void
     {
         $job = $this->load();
-        if (!isset($job['items'][$idx])) {
-            return;
-        }
+        if (!isset($job['items'][$idx])) { return; }
         $it = $job['items'][$idx];
-        if ((isset($it['status']) ? $it['status'] : '') === 'new') {
-            $job['summary']['new'] = max(0, (isset($job['summary']['new']) ? $job['summary']['new'] : 0) - 1);
+        if (($it['status'] ?? '') === 'new') {
+            $job['summary']['new'] = max(0, ($job['summary']['new'] ?? 0) - 1);
         }
         array_splice($job['items'], $idx, 1);
-        $this->job = $job;
-        $this->save();
+        $this->job = $job; $this->save();
     }
+
     /** 更新某项（编辑标题/摘要/SEO/GEO/正文） */
-    public function updateItem($idx, $fields)
+    public function updateItem(int $idx, array $fields): void
     {
         $job = $this->load();
-        if (!isset($job['items'][$idx])) {
-            return;
+        if (!isset($job['items'][$idx])) { return; }
+        $it = &$job['items'][$idx];
+        foreach (['title','summary','seo_title','seo_desc','body'] as $k) {
+            if (isset($fields[$k])) { $it[$k] = (string) $fields[$k]; }
         }
-        $it =& $job['items'][$idx];
-        foreach (['title', 'summary', 'seo_title', 'seo_desc', 'body'] as $k) {
-            if (isset($fields[$k])) {
-                $it[$k] = (string) $fields[$k];
-            }
-        }
-        foreach (['geo_service_area', 'geo_keywords', 'geo_region_tag'] as $gk) {
-            if (isset($fields[$gk])) {
-                $it['geo'][$gk] = (string) $fields[$gk];
-            }
+        foreach (['geo_service_area','geo_keywords','geo_region_tag'] as $gk) {
+            if (isset($fields[$gk])) { $it['geo'][$gk] = (string) $fields[$gk]; }
         }
         if (isset($fields['type'])) {
             $it['type'] = (string) $fields['type'];
             $it['target_file'] = $this->targetDir($it['type']) . '/' . $it['slug'] . '.md';
         }
         unset($it);
-        $this->job = $job;
-        $this->save();
+        $this->job = $job; $this->save();
     }
+
     /**
      * 确认入库：仅写入 status=new 的项，只新增不覆盖。
      * 绝不删除现有内容、不生成 301、不清空缓存目录（只精确刷索引）。
      */
-    public function confirm($mode = 'publish')
+    public function confirm(string $mode = 'publish'): array
     {
         $job = $this->load();
         $index = Cache::index();
         $existingFiles = array_column($index, 'file');
-        $existingSlugs = array_map(static function ($x) {
-            return (string) $x['slug'];
-        }, $index);
-        $written = 0;
-        $skipped = 0;
-        $files = [];
-        $writeError = '';
+        $existingSlugs = array_map(static fn($x) => (string) $x['slug'], $index);
+        $written = 0; $skipped = 0; $files = []; $writeError = '';
+
         // 无可入库内容时明确报错，避免静默返回 ok:true/written:0 让前端误显示"已发布 0 篇"
         $pending = 0;
-        foreach ($job['items'] as $it) {
-            if ((isset($it['status']) ? $it['status'] : '') === 'new') {
-                $pending++;
-            }
-        }
+        foreach ($job['items'] as $it) { if (($it['status'] ?? '') === 'new') { $pending++; } }
         if ($pending === 0) {
-            return ['ok' => false, 'error' => '当前没有可入库的新内容。请重新采集，或检查清单是否已被清空 / 内容是否已全部入库。', 'written' => 0, 'skipped' => 0, 'files' => [], 'mode' => $mode];
+            return ['ok' => false, 'error' => '当前没有可入库的新内容。请重新采集，或检查清单是否已被清空 / 内容是否已全部入库。',
+                    'written' => 0, 'skipped' => 0, 'files' => [], 'mode' => $mode];
         }
+
         foreach ($job['items'] as $i => $it) {
-            if ((isset($it['status']) ? $it['status'] : '') !== 'new') {
-                continue;
-            }
-            $file = (string) (isset($it['target_file']) ? $it['target_file'] : '');
-            if ($file === '') {
-                $skipped++;
-                continue;
-            }
+            if (($it['status'] ?? '') !== 'new') { continue; }
+            $file = (string) ($it['target_file'] ?? '');
+            if ($file === '') { $skipped++; continue; }
             // 只增不覆盖：目标文件已存在则跳过（绝不静默覆盖）
             if (in_array($file, $existingFiles, true) || FileWriter::exists('content', $file)) {
-                $skipped++;
-                continue;
+                $skipped++; continue;
             }
-            $slug = (string) (isset($it['slug']) ? $it['slug'] : '');
-            if (in_array($slug, $existingSlugs, true)) {
-                $skipped++;
-                continue;
-            }
-            $meta = ['title' => (string) (isset($it['seo_title']) ? $it['seo_title'] : '') !== '' ? (string) (isset($it['seo_title']) ? $it['seo_title'] : '') : (string) (isset($it['title']) ? $it['title'] : ''), 'slug' => $slug, 'type' => (string) (isset($it['type']) ? $it['type'] : 'page'), 'date' => date('Y-m-d'), 'summary' => (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') !== '' ? (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') : (string) (isset($it['summary']) ? $it['summary'] : ''), 'image' => '', 'image_alt' => '', 'tags' => array_values(array_filter(array_map('trim', explode(',', (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''))))), 'geo_service_area' => (string) (isset($it['geo']['geo_service_area']) ? $it['geo']['geo_service_area'] : ''), 'geo_keywords' => (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''), 'geo_region_tag' => (string) (isset($it['geo']['geo_region_tag']) ? $it['geo']['geo_region_tag'] : ''), 'geo_hide_from_llms' => !empty($it['geo']['geo_hide_from_llms']), 'source_url' => (string) (isset($it['url']) ? $it['url'] : '')];
+            $slug = (string) ($it['slug'] ?? '');
+            if (in_array($slug, $existingSlugs, true)) { $skipped++; continue; }
+
+            $meta = [
+                'title' => (string) ($it['seo_title'] ?? '') !== '' ? (string) ($it['seo_title'] ?? '') : (string) ($it['title'] ?? ''),
+                'slug' => $slug,
+                'type' => (string) ($it['type'] ?? 'page'),
+                'date' => date('Y-m-d'),
+                'summary' => (string) ($it['seo_desc'] ?? '') !== '' ? (string) ($it['seo_desc'] ?? '') : (string) ($it['summary'] ?? ''),
+                'image' => '',
+                'image_alt' => '',
+                'tags' => array_values(array_filter(array_map('trim', explode(',', (string) ($it['geo']['geo_keywords'] ?? ''))))),
+                'geo_service_area' => (string) ($it['geo']['geo_service_area'] ?? ''),
+                'geo_keywords' => (string) ($it['geo']['geo_keywords'] ?? ''),
+                'geo_region_tag' => (string) ($it['geo']['geo_region_tag'] ?? ''),
+                'geo_hide_from_llms' => !empty($it['geo']['geo_hide_from_llms']),
+                'source_url'         => (string) ($it['url'] ?? ''),
+            ];
             // 溯源只存 frontmatter（source_url），不写入正文：正文对外展示，不应暴露采集来源
-            $body = (string) (isset($it['body']) ? $it['body'] : '');
+            $body = (string) ($it['body'] ?? '');
             $content = MarkdownFrontmatter::build($meta, $body);
             // 写入失败（如目标目录属主错误）不应抛 Fatal，改为捕获并把具体原因回传前端
             try {
@@ -629,7 +632,8 @@ final class CollectService
                     $files[] = $file;
                 }
             } catch (\Throwable $e) {
-                $writeError = '写入《' . (string) (isset($it['title']) ? $it['title'] : $slug) . '》失败：' . $e->getMessage() . '。请检查 storage/content 对应目录的读写权限（属主应为 www）。';
+                $writeError = '写入《' . (string) ($it['title'] ?? $slug) . '》失败：' . $e->getMessage()
+                    . '。请检查 storage/content 对应目录的读写权限（属主应为 www）。';
                 break;
             }
             $written++;
@@ -637,28 +641,26 @@ final class CollectService
             $existingSlugs[] = $slug;
             // 标记已入库，避免重复确认 / 清单与任务状态错乱
             $job['items'][$i]['status'] = 'published';
-            $job['summary']['new'] = max(0, (isset($job['summary']['new']) ? $job['summary']['new'] : 0) - 1);
-            $job['summary']['published'] = (isset($job['summary']['published']) ? $job['summary']['published'] : 0) + 1;
+            $job['summary']['new'] = max(0, ($job['summary']['new'] ?? 0) - 1);
+            $job['summary']['published'] = ($job['summary']['published'] ?? 0) + 1;
         }
         $this->job = $job;
         $this->save();
         if ($mode === 'publish' && $written > 0) {
-            Cache::clear();
-            // 仅发布时精确刷索引
+            Cache::clear(); // 仅发布时精确刷索引
             // B5 增量：把本次成功入库的指纹持久化，作为下次"未变化"比对基准
             $fpStore = json_decode(FileWriter::read('temp', 'collect_fingerprints.json'), true);
-            if (!is_array($fpStore)) {
-                $fpStore = [];
-            }
+            if (!is_array($fpStore)) { $fpStore = []; }
             foreach ($job['items'] as $it) {
-                if ((isset($it['status']) ? $it['status'] : '') === 'published' && !empty($it['fingerprint'])) {
-                    $fpStore[$this->urlKey((string) (isset($it['url']) ? $it['url'] : ''))] = $it['fingerprint'];
+                if (($it['status'] ?? '') === 'published' && !empty($it['fingerprint'])) {
+                    $fpStore[$this->urlKey((string) ($it['url'] ?? ''))] = $it['fingerprint'];
                 }
             }
             FileWriter::writeJson('temp', 'collect_fingerprints.json', $fpStore);
         }
         if ($writeError !== '') {
-            return ['ok' => false, 'error' => $writeError, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
+            return ['ok' => false, 'error' => $writeError, 'written' => $written,
+                    'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
         }
         return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
     }

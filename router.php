@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /**
  * 通用前端控制器（Front Controller）—— 适用于**任何**能运行 PHP 的环境。
@@ -17,14 +18,17 @@
  *
  * 说明：目录结构与既有部署完全一致，无需迁移任何文件。
  */
+
 // ---- 站点根目录 ----
 $root = __DIR__;
+
 // ---- 解析请求路径 ----
-$uri = (string) parse_url((string) (isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/'), PHP_URL_PATH);
+$uri = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 $uri = rawurldecode($uri);
 if ($uri === '') {
     $uri = '/';
 }
+
 // ---- 自我保护：禁止直接访问本文件 ----
 // 本文件只能作为 web server 的路由脚本被加载。
 // 若被当作普通脚本直接访问（REQUEST_URI 指向自身），下面的静态文件分支
@@ -35,6 +39,7 @@ if (strcasecmp(basename($uri), 'router.php') === 0) {
     echo '<!doctype html><meta charset="utf-8"><title>404</title><h1>404 Not Found</h1>';
     return true;
 }
+
 // ---- 安全守卫：敏感目录/文件直接 404（与 nginx 规则等价） ----
 $blockedDirs = ['/framework/', '/templates/', '/storage/', '/cli/', '/.git/', '/.svn/', '/.hg/'];
 $allowedDirs = ['/storage/media/', '/storage/output/'];
@@ -43,21 +48,16 @@ $blockedFile = '#(\.user\.ini|\.htaccess|\.htpasswd|\.env.*|composer\.(json|lock
 $blockedSegment = '#(^|/)(_bak[^/]*)(/|$)#i';
 // 根目录一层的 Markdown 内部文档（README.md / DELIVERY.md / CHANGELOG.md …）
 $blockedRootMd = '#^/[^/]+\.md$#i';
+
 $isBlocked = false;
 if ($uri !== '/') {
     $allowed = false;
     foreach ($allowedDirs as $d) {
-        if (stripos($uri, $d) === 0) {
-            $allowed = true;
-            break;
-        }
+        if (stripos($uri, $d) === 0) { $allowed = true; break; }
     }
     if (!$allowed) {
         foreach ($blockedDirs as $d) {
-            if (stripos($uri, $d) === 0) {
-                $isBlocked = true;
-                break;
-            }
+            if (stripos($uri, $d) === 0) { $isBlocked = true; break; }
         }
         if (!$isBlocked && preg_match($blockedSegment, $uri)) {
             $isBlocked = true;
@@ -76,6 +76,7 @@ if ($isBlocked) {
     echo '<!doctype html><meta charset="utf-8"><title>404</title><h1>404 Not Found</h1>';
     return true;
 }
+
 // ---- 静态资源直通：交回 web server 直接输出（不进入 PHP） ----
 $candidate = $root . $uri;
 if ($uri !== '/' && is_file($candidate)) {
@@ -89,6 +90,7 @@ if ($uri !== '/' && is_file($candidate)) {
     // 其余静态文件：返回 false 由 web server 直接输出
     return false;
 }
+
 // ---- 目录请求 → 尝试 index.php / index.html ----
 if ($uri !== '/' && is_dir($candidate)) {
     foreach (['index.php', 'index.html'] as $idx) {
@@ -101,6 +103,7 @@ if ($uri !== '/' && is_dir($candidate)) {
         }
     }
 }
+
 // ---- 动态请求：交由前台入口处理 ----
 $_SERVER['SCRIPT_NAME'] = '/index.php';
 $_SERVER['SCRIPT_FILENAME'] = $root . '/index.php';

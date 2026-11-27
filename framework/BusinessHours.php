@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini;
 
@@ -25,56 +26,70 @@ namespace Mini;
 final class BusinessHours
 {
     /** 中文星期名（索引 0=周一 … 6=周日） */
-    const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    public const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
     /** schema.org 英文星期名 */
-    const DAY_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    public const DAY_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
     /** 支持的模式 */
-    const MODES = ['daily', 'weekly'];
+    public const MODES = ['daily', 'weekly'];
+
     /**
      * 解析站点配置 → 规范化结构。
      * 未启用（mode 非 daily/weekly）或全部为空时返回 null（调用方静默跳过）。
      */
-    public static function parse($site)
+    public static function parse(array $site): ?array
     {
-        $raw = isset($site['business_hours']) ? $site['business_hours'] : [];
+        $raw = $site['business_hours'] ?? [];
         if (!is_array($raw)) {
             return null;
         }
-        $mode = (string) (isset($raw['mode']) ? $raw['mode'] : '');
+        $mode = (string) ($raw['mode'] ?? '');
         if (!in_array($mode, self::MODES, true)) {
             return null;
         }
-        $weekdays = isset($raw['weekdays']) ? $raw['weekdays'] : [];
+
+        $weekdays = $raw['weekdays'] ?? [];
         if (!is_array($weekdays)) {
             $weekdays = [];
         }
         $days = [];
         $hasAny = false;
         for ($i = 0; $i < 7; $i++) {
-            $segs = self::parseDay((string) (isset($weekdays[$i]) ? $weekdays[$i] : ''));
+            $segs = self::parseDay((string) ($weekdays[$i] ?? ''));
             $days[] = $segs;
             if ($segs) {
                 $hasAny = true;
             }
         }
-        $note = trim((string) (isset($raw['holiday_note']) ? $raw['holiday_note'] : ''));
-        $range = isset($raw['holiday_date']) ? $raw['holiday_date'] : [];
+
+        $note = trim((string) ($raw['holiday_note'] ?? ''));
+        $range = $raw['holiday_date'] ?? [];
         if (!is_array($range)) {
             $range = [];
         }
-        $from = self::validDate((string) (isset($range[0]) ? $range[0] : ''));
-        $to = self::validDate((string) (isset($range[1]) ? $range[1] : ''));
+        $from = self::validDate((string) ($range[0] ?? ''));
+        $to = self::validDate((string) ($range[1] ?? ''));
+
         // 全部为空 → 无任何可输出内容，静默跳过
         if (!$hasAny && $note === '' && $from === '' && $to === '') {
             return null;
         }
-        return ['mode' => $mode, 'days' => $days, 'holiday_note' => $note, 'holiday_from' => $from, 'holiday_to' => $to];
+
+        return [
+            'mode'         => $mode,
+            'days'         => $days,
+            'holiday_note' => $note,
+            'holiday_from' => $from,
+            'holiday_to'   => $to,
+        ];
     }
+
     /**
      * 解析单日时段串 → [['open'=>'HH:MM','close'=>'HH:MM'], …]。
      * 支持逗号分隔多时段；非法项直接丢弃。
      */
-    private static function parseDay($value)
+    private static function parseDay(string $value): array
     {
         $value = trim($value);
         if ($value === '') {
@@ -96,7 +111,7 @@ final class BusinessHours
             if ($om > 59 || $cm > 59 || $oh > 24 || $ch > 24) {
                 continue;
             }
-            $open = sprintf('%02d:%02d', $oh, $om);
+            $open  = sprintf('%02d:%02d', $oh, $om);
             $close = sprintf('%02d:%02d', $ch, $cm);
             // 起止相同视为休息（如 00:00-00:00）
             if ($open === $close) {
@@ -106,8 +121,9 @@ final class BusinessHours
         }
         return $segs;
     }
+
     /** 日期校验：仅接受 YYYY-MM-DD */
-    private static function validDate($d)
+    private static function validDate(string $d): string
     {
         $d = trim($d);
         if ($d === '') {
@@ -121,11 +137,12 @@ final class BusinessHours
         }
         return $d;
     }
+
     /**
      * 展示用行（人类可读），供 llms.txt / 联系页 / 页脚复用。
      * @return string[] 形如 ['周一至周五：09:00-18:00', '周六：09:00-13:00', '周日：休息']
      */
-    public static function displayLines($site)
+    public static function displayLines(array $site): array
     {
         $b = self::parse($site);
         if ($b === null) {
@@ -150,14 +167,16 @@ final class BusinessHours
         }
         $lines[] = '周六：' . self::fmtSegments($b['days'][5]);
         $lines[] = '周日：' . self::fmtSegments($b['days'][6]);
+
         $holiday = self::holidayText($b);
         if ($holiday !== '') {
             $lines[] = '特殊安排：' . $holiday;
         }
         return $lines;
     }
+
     /** 时段数组 → 文本；空数组 = 休息 */
-    private static function fmtSegments($segs)
+    private static function fmtSegments(array $segs): string
     {
         if (!$segs) {
             return '休息';
@@ -168,12 +187,13 @@ final class BusinessHours
         }
         return implode('、', $parts);
     }
+
     /** 特殊节假日说明 + 日期区间 → 文本 */
-    private static function holidayText($b)
+    private static function holidayText(array $b): string
     {
         $note = (string) $b['holiday_note'];
         $from = (string) $b['holiday_from'];
-        $to = (string) $b['holiday_to'];
+        $to   = (string) $b['holiday_to'];
         $range = '';
         if ($from !== '' && $to !== '') {
             $range = $from . ' 至 ' . $to;
@@ -190,95 +210,104 @@ final class BusinessHours
         }
         return $range !== '' ? $range . ' 特殊营业安排' : '';
     }
+
     // ---------- 输出 ①：JSON-LD openingHoursSpecification ----------
+
     /**
      * JSON-LD 结构化数据。空配置返回空数组（调用方不输出该键）。
      */
-    public static function jsonLd($site)
+    public static function jsonLd(array $site): array
     {
         $b = self::parse($site);
         if ($b === null) {
             return [];
         }
+
         // 按「时段签名」把时段相同的日期归为一组
         $groups = [];
         foreach ($b['days'] as $i => $segs) {
             if (!$segs) {
                 continue;
             }
-            $sig = implode('|', array_map(static function ($s) {
-                return $s['open'] . '-' . $s['close'];
-            }, $segs));
+            $sig = implode('|', array_map(static fn(array $s): string => $s['open'] . '-' . $s['close'], $segs));
             $groups[$sig]['days'][] = $i;
             $groups[$sig]['segments'] = $segs;
         }
+
         $specs = [];
         foreach ($groups as $g) {
-            $dayNames = array_map(static function ($i) {
-                return self::DAY_EN[$i];
-            }, $g['days']);
+            $dayNames = array_map(static fn(int $i): string => self::DAY_EN[$i], $g['days']);
             foreach ($g['segments'] as $seg) {
-                $specs[] = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => $dayNames, 'opens' => $seg['open'], 'closes' => $seg['close']];
+                $specs[] = [
+                    '@type'    => 'OpeningHoursSpecification',
+                    'dayOfWeek' => $dayNames,
+                    'opens'    => $seg['open'],
+                    'closes'   => $seg['close'],
+                ];
             }
         }
         // 全部休息 → 显式声明全周 00:00-00:00
         if (!$specs) {
-            $specs[] = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => self::DAY_EN, 'opens' => '00:00', 'closes' => '00:00'];
+            $specs[] = [
+                '@type'    => 'OpeningHoursSpecification',
+                'dayOfWeek' => self::DAY_EN,
+                'opens'    => '00:00',
+                'closes'   => '00:00',
+            ];
         }
+
         // 特殊节假日：带 validFrom / validThrough 的独立时段说明
         $holiday = self::holidayText($b);
         if ($holiday !== '') {
-            $spec = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => self::DAY_EN, 'opens' => '00:00', 'closes' => '00:00'];
-            if ($b['holiday_from'] !== '') {
-                $spec['validFrom'] = $b['holiday_from'];
-            }
-            if ($b['holiday_to'] !== '') {
-                $spec['validThrough'] = $b['holiday_to'];
-            }
-            if ($b['holiday_note'] !== '') {
-                $spec['description'] = $b['holiday_note'];
-            }
+            $spec = [
+                '@type'    => 'OpeningHoursSpecification',
+                'dayOfWeek' => self::DAY_EN,
+                'opens'    => '00:00',
+                'closes'   => '00:00',
+            ];
+            if ($b['holiday_from'] !== '') { $spec['validFrom'] = $b['holiday_from']; }
+            if ($b['holiday_to'] !== '')   { $spec['validThrough'] = $b['holiday_to']; }
+            if ($b['holiday_note'] !== '') { $spec['description'] = $b['holiday_note']; }
             $specs[] = $spec;
         }
+
         return $specs;
     }
+
     // ---------- 输出 ②：llms.txt ----------
+
     /** llms.txt 文本行（含「### 营业时间」标题行）；无内容返回空数组 */
-    public static function textLines($site)
+    public static function textLines(array $site): array
     {
         $lines = self::displayLines($site);
         if (!$lines) {
             return [];
         }
-        return array_merge(['### 营业时间'], array_map(static function ($l) {
-            return '- ' . $l;
-        }, $lines));
+        return array_merge(['### 营业时间'], array_map(static fn(string $l): string => '- ' . $l, $lines));
     }
+
     // ---------- 输出 ③：联系页完整版 ----------
+
     /** 联系页 HTML 区块；无内容返回空串 */
-    public static function html($site, $e = null)
+    public static function html(array $site, ?callable $e = null): string
     {
-        $e = $e ? $e : static function ($s) {
-            return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        };
+        $e = $e ?: static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $lines = self::displayLines($site);
         if (!$lines) {
             return '';
         }
         $html = '<li><b>营业时间</b><span>';
-        $html .= implode('<br>', array_map(static function ($l) use ($e) {
-            return $e($l);
-        }, $lines));
+        $html .= implode('<br>', array_map(static fn(string $l): string => $e($l), $lines));
         $html .= '</span></li>';
         return $html;
     }
+
     // ---------- 输出 ④：页脚迷你版 ----------
+
     /** 页脚迷你版（单行紧凑）；无内容返回空串 */
-    public static function htmlMini($site, $e = null)
+    public static function htmlMini(array $site, ?callable $e = null): string
     {
-        $e = $e ? $e : static function ($s) {
-            return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        };
+        $e = $e ?: static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $lines = self::displayLines($site);
         if (!$lines) {
             return '';

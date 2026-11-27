@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini;
 
@@ -21,36 +22,44 @@ namespace Mini;
 final class Env
 {
     /** 显式强制 base_url（CLI / 特殊部署用），null = 未设置 */
-    private static $forcedBaseUrl = null;
+    private static ?string $forcedBaseUrl = null;
+
     /** 显式强制站点来源（协议+主机），CLI 静态导出用；null = 未设置 */
-    private static $forcedOrigin = null;
+    private static ?string $forcedOrigin = null;
+
     /** 推导结果缓存（key: base|env|script） */
-    private static $detectedBaseUrl = null;
-    private static $baseDetected = false;
+    private static ?string $detectedBaseUrl = null;
+    private static bool $baseDetected = false;
+
     /** 是否已发送过响应头 */
-    private static $headersSent = false;
+    private static bool $headersSent = false;
+
     // ------------------------------------------------------------------
     // 基础环境判定
     // ------------------------------------------------------------------
+
     /** 是否为命令行环境 */
-    public static function isCli()
+    public static function isCli(): bool
     {
         return PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg';
     }
+
     /** 是否为 Web 请求环境 */
-    public static function isWeb()
+    public static function isWeb(): bool
     {
         return !self::isCli();
     }
+
     /** 站点物理根目录（统一为正斜杠，跨平台） */
-    public static function root()
+    public static function root(): string
     {
         return str_replace('\\', '/', Loader::root());
     }
+
     /** 安全读取 $_SERVER */
-    public static function server($key, $default = '')
+    public static function server(string $key, string $default = ''): string
     {
-        $v = isset($_SERVER[$key]) ? $_SERVER[$key] : null;
+        $v = $_SERVER[$key] ?? null;
         if (is_string($v)) {
             return $v;
         }
@@ -59,17 +68,20 @@ final class Env
         }
         return $default;
     }
+
     // ------------------------------------------------------------------
     // 请求信息
     // ------------------------------------------------------------------
+
     /** 当前请求方法（大写） */
-    public static function requestMethod()
+    public static function requestMethod(): string
     {
         $m = strtoupper(self::server('REQUEST_METHOD', 'GET'));
         return $m !== '' ? $m : 'GET';
     }
+
     /** 完整请求 URI（含 query） */
-    public static function requestUri()
+    public static function requestUri(): string
     {
         $uri = self::server('REQUEST_URI');
         if ($uri === '') {
@@ -77,20 +89,23 @@ final class Env
         }
         return $uri;
     }
+
     /** 请求 URI 的路径部分（去 query，未 urldecode） */
-    public static function requestPath()
+    public static function requestPath(): string
     {
         $path = parse_url(self::requestUri(), PHP_URL_PATH);
         return is_string($path) && $path !== '' ? $path : '/';
     }
+
     /** 请求 query 字符串（不含 ?） */
-    public static function queryString()
+    public static function queryString(): string
     {
         $qs = parse_url(self::requestUri(), PHP_URL_QUERY);
         return is_string($qs) ? $qs : '';
     }
+
     /** 主机名（含端口） */
-    public static function host()
+    public static function host(): string
     {
         $host = self::server('HTTP_HOST');
         if ($host !== '') {
@@ -100,12 +115,13 @@ final class Env
         if ($name !== '') {
             $port = self::server('SERVER_PORT');
             $defaultPort = self::server('HTTPS') !== '' && self::server('HTTPS') !== 'off' ? '443' : '80';
-            return $port !== '' && $port !== $defaultPort ? $name . ':' . $port : $name;
+            return ($port !== '' && $port !== $defaultPort) ? $name . ':' . $port : $name;
         }
         return '';
     }
+
     /** 是否 HTTPS（含反代 X-Forwarded-Proto） */
-    public static function isHttps()
+    public static function isHttps(): bool
     {
         $https = self::server('HTTPS');
         if ($https !== '' && strtolower($https) !== 'off') {
@@ -119,13 +135,15 @@ final class Env
         }
         return false;
     }
+
     /** 当前协议：http / https */
-    public static function scheme()
+    public static function scheme(): string
     {
         return self::isHttps() ? 'https' : 'http';
     }
+
     /** 站点来源（协议+主机），无 host 时返回空串 */
-    public static function origin()
+    public static function origin(): string
     {
         if (self::$forcedOrigin !== null) {
             return self::$forcedOrigin;
@@ -133,6 +151,7 @@ final class Env
         $host = self::host();
         return $host !== '' ? self::scheme() . '://' . $host : '';
     }
+
     /**
      * 强制站点来源（CLI 静态导出用）。
      *
@@ -142,13 +161,14 @@ final class Env
      *
      * @param string|null $origin 形如 https://example.com；传 null / '' 取消覆盖
      */
-    public static function forceOrigin($origin)
+    public static function forceOrigin(?string $origin): void
     {
         $origin = trim((string) $origin);
-        self::$forcedOrigin = $origin === '' ? null : rtrim($origin, '/');
+        self::$forcedOrigin = ($origin === '') ? null : rtrim($origin, '/');
     }
+
     /** 客户端 IP */
-    public static function remoteAddr()
+    public static function remoteAddr(): string
     {
         $ip = self::server('REMOTE_ADDR');
         if ($ip !== '') {
@@ -161,32 +181,37 @@ final class Env
         }
         return '';
     }
+
     /** 当前执行的脚本 URL 路径 */
-    public static function scriptName()
+    public static function scriptName(): string
     {
         return self::server('SCRIPT_NAME');
     }
+
     /** 当前执行的脚本物理路径 */
-    public static function scriptFilename()
+    public static function scriptFilename(): string
     {
         return self::server('SCRIPT_FILENAME');
     }
+
     // ------------------------------------------------------------------
     // base_url 推导
     // ------------------------------------------------------------------
+
     /** 显式指定 base_url（CLI / 子路径部署用；传 null 恢复自动推导） */
-    public static function forceBaseUrl($url)
+    public static function forceBaseUrl(?string $url): void
     {
         self::$forcedBaseUrl = $url;
         self::$baseDetected = false;
         self::$detectedBaseUrl = null;
     }
+
     /**
      * 推导站点根路径（base_url）。
      * 返回值不带尾斜杠；站点部署在域名根时返回空串 ''。
      * 无法推导时返回 null（CLI 默认）。
      */
-    public static function detectBaseUrl()
+    public static function detectBaseUrl(): ?string
     {
         if (self::$baseDetected) {
             return self::$detectedBaseUrl;
@@ -195,22 +220,26 @@ final class Env
         self::$detectedBaseUrl = self::computeBaseUrl();
         return self::$detectedBaseUrl;
     }
-    private static function computeBaseUrl()
+
+    private static function computeBaseUrl(): ?string
     {
         // 1) 显式强制
         if (self::$forcedBaseUrl !== null) {
             return self::normalizeBase(self::$forcedBaseUrl);
         }
+
         // 2) 环境变量（容器 / 反代子路径 / php -S 显式声明）
         $env = getenv('MINI_BASE_URL');
         if (is_string($env) && trim($env) !== '') {
             return self::normalizeBase(trim($env));
         }
+
         // 3) SCRIPT_NAME 指向真实入口脚本（nginx / Apache / IIS 标准行为）
         $script = str_replace('\\', '/', self::scriptName());
         if ($script !== '' && self::isEntrypointName(basename($script))) {
             return self::baseFromDir(dirname($script));
         }
+
         // 4) SCRIPT_FILENAME 相对物理根目录（php -S router 模式 / CGI 裸跑）
         $filename = str_replace('\\', '/', self::scriptFilename());
         if ($filename !== '' && self::isEntrypointName(basename($filename))) {
@@ -222,20 +251,23 @@ final class Env
                 }
             }
         }
+
         // 5) 无法推导
         return null;
     }
+
     /** 入口脚本文件名白名单 */
-    private static function isEntrypointName($name)
+    private static function isEntrypointName(string $name): bool
     {
         $name = strtolower($name);
         return $name === 'index.php' || $name === 'router.php';
     }
+
     /** 由目录生成 base_url（自动剥离末尾 /admin） */
-    private static function baseFromDir($dir)
+    private static function baseFromDir(string $dir): string
     {
         $dir = trim(str_replace('\\', '/', $dir), '/');
-        if ($dir === '.') {
+        if ($dir === '.' ) {
             $dir = '';
         }
         if ($dir === 'admin' || substr($dir, -6) === '/admin') {
@@ -243,8 +275,9 @@ final class Env
         }
         return $dir === '' ? '' : '/' . $dir;
     }
+
     /** 归一化显式 base_url */
-    private static function normalizeBase($url)
+    private static function normalizeBase(string $url): string
     {
         $url = trim(str_replace('\\', '/', $url));
         if ($url === '' || $url === '/') {
@@ -252,11 +285,13 @@ final class Env
         }
         return '/' . trim($url, '/');
     }
+
     // ------------------------------------------------------------------
     // 响应输出
     // ------------------------------------------------------------------
+
     /** 发送响应头（CLI 下静默跳过） */
-    public static function header($name, $value)
+    public static function header(string $name, string $value): void
     {
         if (self::isCli()) {
             return;
@@ -267,8 +302,9 @@ final class Env
         header($name . ': ' . $value);
         self::$headersSent = true;
     }
+
     /** 设置 HTTP 状态码（CLI 下静默跳过） */
-    public static function status($code)
+    public static function status(int $code): void
     {
         if (self::isCli()) {
             return;
@@ -278,8 +314,9 @@ final class Env
         }
         http_response_code($code);
     }
+
     /** 发送响应 */
-    public static function send($response)
+    public static function send(Response $response): void
     {
         foreach ($response->headers as $name => $value) {
             self::header((string) $name, (string) $value);
@@ -287,12 +324,15 @@ final class Env
         self::status($response->status);
         echo $response->body;
     }
+
     /** 发送重定向（Location） */
-    public static function redirect($location, $code = 302)
+    public static function redirect(string $location, int $code = 302): void
     {
         self::header('Location', $location);
         self::status($code);
         self::header('Content-Type', 'text/html; charset=utf-8');
-        echo '<!doctype html><meta charset="utf-8"><title>Redirecting</title>' . '<p>Redirecting to <a href="' . htmlspecialchars($location, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($location, ENT_QUOTES, 'UTF-8') . '</a></p>';
+        echo '<!doctype html><meta charset="utf-8"><title>Redirecting</title>'
+            . '<p>Redirecting to <a href="' . htmlspecialchars($location, ENT_QUOTES, 'UTF-8') . '">'
+            . htmlspecialchars($location, ENT_QUOTES, 'UTF-8') . '</a></p>';
     }
 }

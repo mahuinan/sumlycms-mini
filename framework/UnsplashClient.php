@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini;
 
@@ -12,39 +13,48 @@ namespace Mini;
  */
 final class UnsplashClient
 {
-    const API_BASE = 'https://api.unsplash.com';
-    private $cfg;
-    public function __construct($config)
+    private const API_BASE = 'https://api.unsplash.com';
+
+    private array $cfg;
+
+    public function __construct(array $config)
     {
         $this->cfg = $config;
     }
-    public static function fromConfig($config)
+
+    public static function fromConfig(Config $config): self
     {
         return new self($config->get('unsplash'));
     }
-    public function enabled()
+
+    public function enabled(): bool
     {
-        return !empty($this->cfg['enabled']) && trim((string) (isset($this->cfg['access_key']) ? $this->cfg['access_key'] : '')) !== '';
+        return !empty($this->cfg['enabled'])
+            && trim((string) ($this->cfg['access_key'] ?? '')) !== '';
     }
-    public function configuredKey()
+
+    public function configuredKey(): string
     {
-        return trim((string) (isset($this->cfg['access_key']) ? $this->cfg['access_key'] : ''));
+        return trim((string) ($this->cfg['access_key'] ?? ''));
     }
-    private function perPage()
+
+    private function perPage(): int
     {
-        $n = (int) (isset($this->cfg['per_page']) ? $this->cfg['per_page'] : 6);
+        $n = (int) ($this->cfg['per_page'] ?? 6);
         return max(1, min(30, $n));
     }
-    private function maxWidth()
+
+    private function maxWidth(): int
     {
-        $n = (int) (isset($this->cfg['max_width']) ? $this->cfg['max_width'] : 1200);
+        $n = (int) ($this->cfg['max_width'] ?? 1200);
         return max(320, min(2400, $n));
     }
+
     /**
      * 搜索照片，返回 ['ok'=>bool,'items'=>array,'error'=>string]
      * 只请求官方 /search/photos 端点，带 Client-ID 认证头。
      */
-    public function search($keyword, $page = 1, $perPage = 0)
+    public function search(string $keyword, int $page = 1, int $perPage = 0): array
     {
         $keyword = trim($keyword);
         if ($keyword === '') {
@@ -56,37 +66,58 @@ final class UnsplashClient
         if ($perPage <= 0) {
             $perPage = $this->perPage();
         }
-        $url = self::API_BASE . '/search/photos?' . http_build_query(['query' => $keyword, 'page' => max(1, min(10, $page)), 'per_page' => $perPage, 'orientation' => 'landscape']);
+
+        $url = self::API_BASE . '/search/photos?' . http_build_query([
+            'query'       => $keyword,
+            'page'        => max(1, min(10, $page)),
+            'per_page'    => $perPage,
+            'orientation' => 'landscape',
+        ]);
+
         $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => ['Authorization: Client-ID ' . $this->configuredKey(), 'Accept-Version: v1', 'User-Agent: SumlyCMS-Mini/1.0']]);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Client-ID ' . $this->configuredKey(),
+                'Accept-Version: v1',
+                'User-Agent: SumlyCMS-Mini/1.0',
+            ],
+        ]);
         $body = curl_exec($ch);
-        $err = curl_error($ch);
+        $err  = curl_error($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        unset($ch);
-        // PHP 8.5 起 curl_close() 已废弃
+        unset($ch); // PHP 8.5 起 curl_close() 已废弃
+
         if ($body === false || $code < 200 || $code >= 300) {
-            return ['ok' => false, 'items' => [], 'error' => $err !== '' ? $err : 'HTTP ' . $code];
+            return ['ok' => false, 'items' => [], 'error' => $err !== '' ? $err : ('HTTP ' . $code)];
         }
         $json = json_decode((string) $body, true);
         if (!is_array($json) || !isset($json['results']) || !is_array($json['results'])) {
             $msg = is_array($json) && isset($json['errors']) ? implode('; ', (array) $json['errors']) : '响应格式异常';
             return ['ok' => false, 'items' => [], 'error' => $msg];
         }
+
         $items = [];
         foreach ($json['results'] as $p) {
-            if (!is_array($p)) {
-                continue;
-            }
-            $id = (string) (isset($p['id']) ? $p['id'] : '');
-            $thumb = (string) (isset($p['urls']['small']) ? $p['urls']['small'] : (isset($p['urls']['regular']) ? $p['urls']['regular'] : ''));
-            $raw = (string) (isset($p['urls']['raw']) ? $p['urls']['raw'] : '');
-            if ($id === '' || $thumb === '' || $raw === '') {
-                continue;
-            }
-            $items[] = ['id' => $id, 'thumb' => $thumb, 'raw' => $raw, 'alt' => trim((string) (isset($p['alt_description']) ? $p['alt_description'] : (isset($p['description']) ? $p['description'] : ''))) ? trim((string) (isset($p['alt_description']) ? $p['alt_description'] : (isset($p['description']) ? $p['description'] : ''))) : 'Unsplash ' . $id, 'author' => trim((string) (isset($p['user']['name']) ? $p['user']['name'] : '')), 'author_url' => trim((string) (isset($p['user']['links']['html']) ? $p['user']['links']['html'] : '')), 'description' => trim((string) (isset($p['description']) ? $p['description'] : ''))];
+            if (!is_array($p)) { continue; }
+            $id = (string) ($p['id'] ?? '');
+            $thumb = (string) ($p['urls']['small'] ?? $p['urls']['regular'] ?? '');
+            $raw   = (string) ($p['urls']['raw'] ?? '');
+            if ($id === '' || $thumb === '' || $raw === '') { continue; }
+            $items[] = [
+                'id'          => $id,
+                'thumb'       => $thumb,
+                'raw'         => $raw,
+                'alt'         => trim((string) ($p['alt_description'] ?? $p['description'] ?? '')) ?: 'Unsplash ' . $id,
+                'author'      => trim((string) ($p['user']['name'] ?? '')),
+                'author_url'  => trim((string) ($p['user']['links']['html'] ?? '')),
+                'description' => trim((string) ($p['description'] ?? '')),
+            ];
         }
-        return ['ok' => true, 'items' => $items, 'error' => '', 'total' => (int) (isset($json['total']) ? $json['total'] : count($items))];
+        return ['ok' => true, 'items' => $items, 'error' => '', 'total' => (int) ($json['total'] ?? count($items))];
     }
+
     /**
      * 下载并本地化一张 Unsplash 图片。
      *
@@ -95,41 +126,59 @@ final class UnsplashClient
      * @param array  $site    站点配置（传给 MediaOptimizer 读取图片开关）
      * @return array|null gallery 条目，失败返回 null
      */
-    public function downloadAndSave($photo, $keyword, $site)
+    public function downloadAndSave(array $photo, string $keyword, array $site): ?array
     {
-        $raw = trim((string) (isset($photo['raw']) ? $photo['raw'] : ''));
-        $id = trim((string) (isset($photo['id']) ? $photo['id'] : ''));
-        if ($raw === '' || $id === '') {
-            return null;
-        }
+        $raw = trim((string) ($photo['raw'] ?? ''));
+        $id  = trim((string) ($photo['id'] ?? ''));
+        if ($raw === '' || $id === '') { return null; }
+
         // 官方图片 CDN 参数：限制宽度与质量，避免下载原尺寸巨图
         $sep = str_contains($raw, '?') ? '&' : '?';
-        $url = $raw . $sep . http_build_query(['w' => $this->maxWidth(), 'fit' => 'max', 'q' => 82, 'auto' => 'format']);
+        $url = $raw . $sep . http_build_query([
+            'w'    => $this->maxWidth(),
+            'fit'  => 'max',
+            'q'    => 82,
+            'auto' => 'format',
+        ]);
+
         $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_HTTPHEADER => ['User-Agent: SumlyCMS-Mini/1.0']]);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_HTTPHEADER     => ['User-Agent: SumlyCMS-Mini/1.0'],
+        ]);
         $binary = curl_exec($ch);
-        $err = curl_error($ch);
-        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err    = curl_error($ch);
+        $code   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         unset($ch);
         if ($binary === false || $code < 200 || $code >= 300 || strlen((string) $binary) < 1024) {
             return null;
         }
+
         // 安全文件名：关键词（中英数字）+ id 短哈希，杜绝路径穿越
-        $safe = preg_replace('/[^a-zA-Z0-9\x{4e00}-\x{9fa5}]+/u', '-', $keyword) ? preg_replace('/[^a-zA-Z0-9\x{4e00}-\x{9fa5}]+/u', '-', $keyword) : '';
+        $safe = preg_replace('/[^a-zA-Z0-9\x{4e00}-\x{9fa5}]+/u', '-', $keyword) ?: '';
         $safe = strtolower(trim($safe, '-'));
-        if ($safe === '') {
-            $safe = 'unsplash';
-        }
+        if ($safe === '') { $safe = 'unsplash'; }
         $name = mb_substr($safe, 0, 24) . '-' . substr(md5($id), 0, 8) . '.jpg';
+
         try {
-            $opt = MediaOptimizer::optimize($name, (string) $binary, $site, (string) (isset($photo['alt']) ? $photo['alt'] : ''));
+            $opt = MediaOptimizer::optimize($name, (string) $binary, $site, (string) ($photo['alt'] ?? ''));
         } catch (\Throwable $ex) {
             return null;
         }
-        $alt = trim((string) (isset($photo['alt']) ? $photo['alt'] : ''));
-        if ($alt === '') {
-            $alt = (string) (isset($opt['alt']) ? $opt['alt'] : 'Unsplash ' . $id);
-        }
-        return ['url' => '/storage/media/' . $opt['rel'], 'alt' => $alt, 'source' => 'unsplash', 'source_id' => $id, 'author' => (string) (isset($photo['author']) ? $photo['author'] : ''), 'author_url' => (string) (isset($photo['author_url']) ? $photo['author_url'] : '')];
+
+        $alt = trim((string) ($photo['alt'] ?? ''));
+        if ($alt === '') { $alt = (string) ($opt['alt'] ?? 'Unsplash ' . $id); }
+
+        return [
+            'url'        => '/storage/media/' . $opt['rel'],
+            'alt'        => $alt,
+            'source'     => 'unsplash',
+            'source_id'  => $id,
+            'author'     => (string) ($photo['author'] ?? ''),
+            'author_url' => (string) ($photo['author_url'] ?? ''),
+        ];
     }
 }

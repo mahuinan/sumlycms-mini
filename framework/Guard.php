@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini;
 
@@ -25,16 +26,23 @@ final class Guard
      * /cli/ —— 命令行工具目录，只能通过 `php cli/mini.php` 执行，
      *          任何 web 访问都必须 404。
      */
-    const BLOCKED_DIRS = ['/framework/', '/templates/', '/storage/', '/cli/', '/.git/', '/.svn/', '/.hg/'];
+    private const BLOCKED_DIRS = [
+        '/framework/', '/templates/', '/storage/', '/cli/', '/.git/', '/.svn/', '/.hg/',
+    ];
+
     /** storage 下允许公开的子目录（与 nginx 的 ^~ 放行规则保持一致） */
-    const ALLOWED_PREFIXES = ['/storage/media/', '/storage/output/'];
+    private const ALLOWED_PREFIXES = [
+        '/storage/media/', '/storage/output/',
+    ];
+
     /**
      * 敏感文件（扩展名 / 文件名）
      *
      * router\.php —— 通用前端控制器，只能被 web server 作为路由脚本加载；
      *                直接访问会导致自 require 递归，必须 404。
      */
-    const BLOCKED_FILE_RE = '#(\.user\.ini|\.htaccess|\.htpasswd|\.env.*|composer\.(json|lock)|\.sql(\.gz)?|README\.md|LICENSE\.txt|router\.php|\.bak|\.old|\.log|\.tmp|\.swp)$#i';
+    private const BLOCKED_FILE_RE = '#(\.user\.ini|\.htaccess|\.htpasswd|\.env.*|composer\.(json|lock)|\.sql(\.gz)?|README\.md|LICENSE\.txt|router\.php|\.bak|\.old|\.log|\.tmp|\.swp)$#i';
+
     /**
      * 备份 / 临时目录段（路径中任意一段以 _bak 开头即拦截）
      *
@@ -48,70 +56,80 @@ final class Guard
      * 匹配示例：/_bak_portable_20261118-151426/index.php → 拦截
      *          /foo/_bak_x/                  → 拦截
      */
-    const BLOCKED_SEGMENT_RE = '#(^|/)(_bak[^/]*)(/|$)#i';
+    private const BLOCKED_SEGMENT_RE = '#(^|/)(_bak[^/]*)(/|$)#i';
+
     /**
      * 站点根目录下的 Markdown 文档（README.md / DELIVERY.md / CHANGELOG.md …）
      *
      * 这些是内部文档，含架构细节与部署信息，不应被公网直接读取。
      * 仅拦截「根目录一层」的 .md；storage/ 等目录另有规则覆盖。
      */
-    const BLOCKED_ROOT_MD_RE = '#^/[^/]+\.md$#i';
+    private const BLOCKED_ROOT_MD_RE = '#^/[^/]+\.md$#i';
+
     /** @var array<string,string>|null 301 规则缓存 */
-    private static $redirects = null;
+    private static ?array $redirects = null;
+
     /**
      * 判断某个 URL 路径是否应被拒绝（404）。
      * @param string $path 已解码的 URL 路径（不含 query）
      */
-    public static function isBlocked($path)
+    public static function isBlocked(string $path): bool
     {
         $p = '/' . ltrim($path, '/');
         if ($p === '/') {
             return false;
         }
+
         // 放行白名单优先（与 nginx ^~ 优先级一致）
         foreach (self::ALLOWED_PREFIXES as $prefix) {
             if (stripos($p, $prefix) === 0) {
                 return false;
             }
         }
+
         foreach (self::BLOCKED_DIRS as $dir) {
             if (stripos($p, $dir) === 0) {
                 return true;
             }
         }
+
         // 备份 / 临时目录段（_bak*）—— 任意层级命中即拦截
         if (preg_match(self::BLOCKED_SEGMENT_RE, $p)) {
             return true;
         }
+
         // 根目录一层的 Markdown 内部文档
         if (preg_match(self::BLOCKED_ROOT_MD_RE, $p)) {
             return true;
         }
+
         return (bool) preg_match(self::BLOCKED_FILE_RE, $p);
     }
+
     /**
      * 查询 301 重定向目标。
      * 规则来源优先级：storage/config/redirects.json → storage/scan/redirects.json
      * @return string|null 目标路径（站内绝对路径）；无匹配返回 null
      */
-    public static function redirectFor($path)
+    public static function redirectFor(string $path): ?string
     {
         $map = self::redirectMap();
         if ($map === []) {
             return null;
         }
         $p = '/' . ltrim($path, '/');
-        return isset($map[$p]) ? $map[$p] : null;
+        return $map[$p] ?? null;
     }
+
     /** 301 规则表（带进程内缓存） */
-    public static function redirectMap()
+    public static function redirectMap(): array
     {
         if (self::$redirects !== null) {
             return self::$redirects;
         }
         $map = [];
         // 优先读 config/redirects.json（正式规则），回退 scan/redirects.json（导入产物）
-        foreach ([['config', 'redirects.json'], ['scan', 'redirects.json']] as list($scope, $file)) {
+        foreach ([['config', 'redirects.json'], ['scan', 'redirects.json']] as [$scope, $file]) {
             $raw = FileWriter::read($scope, $file);
             if ($raw === '') {
                 continue;
@@ -131,8 +149,9 @@ final class Guard
         }
         return self::$redirects = $map;
     }
+
     /** 清空缓存（后台修改重定向后调用） */
-    public static function flush()
+    public static function flush(): void
     {
         self::$redirects = null;
     }

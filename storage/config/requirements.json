@@ -1,0 +1,6 @@
+{
+    "min_php": "8.0",
+    "package": "php8",
+    "label": "SumlyCMS Mini · 主力包",
+    "note": "这台服务器的 PHP 版本跑不了主力包，请改用 PHP 5.6 兼容包（支持 PHP 5.6 ~ 8.x，功能完全一致）。"
+}

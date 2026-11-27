@@ -1,77 +1,94 @@
 <?php
+declare(strict_types=1);
 
 namespace Mini\License;
 
 /**
  * Ed25519 本地验签与安装实例签名。
  * 客户端只持有公钥；验签失败一律不生效。
+ *
+ * 签名能力由 Ed25519 门面统一提供：有 sodium 扩展就走系统实现，
+ * 没有就走纯 PHP 实现。缺扩展只是变慢，不会让授权功能失效。
  */
 final class LicenseVerifier
 {
     /** 与服务端 SigningService::SIGNED_FIELDS 必须完全一致 */
-    const SIGNED_FIELDS = ['license_id', 'product', 'license_type', 'licensed_domain', 'include_www', 'include_subdomains', 'max_subdomains', 'max_installations', 'issued_at', 'expires_at', 'status', 'features', 'version_permissions', 'grace_days', 'key_id'];
-    public static function available()
+    private const SIGNED_FIELDS = [
+        'license_id','product','license_type','licensed_domain',
+        'include_www','include_subdomains','max_subdomains','max_installations',
+        'issued_at','expires_at','status','features','version_permissions',
+        'grace_days','key_id',
+    ];
+
+    public static function available(): bool
     {
-        return function_exists('sodium_crypto_sign_verify_detached') && function_exists('sodium_crypto_sign_detached') && defined('SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES');
+        return Ed25519::available();
     }
+
     /** @return array{public:string,secret:string} base64 raw key */
-    public static function generateKeyPair()
+    public static function generateKeyPair(): array
     {
-        self::assertSodium();
-        $pair = sodium_crypto_sign_keypair();
-        return ['public' => base64_encode(sodium_crypto_sign_publickey($pair)), 'secret' => base64_encode(sodium_crypto_sign_secretkey($pair))];
+        $pair = Ed25519::keypair();
+        return [
+            'public' => base64_encode($pair['public']),
+            'secret' => base64_encode($pair['secret']),
+        ];
     }
+
     /** 验证许可证签名；公钥按 key_id 从 license_keys.json 取 */
-    public static function verifyLicense($license, $publicKeyBase64)
+    public static function verifyLicense(array $license, string $publicKeyBase64): bool
     {
-        self::assertSodium();
-        $kid = (string) (isset($license['key_id']) ? $license['key_id'] : '');
-        $sigB64 = (string) (isset($license['signature']) ? $license['signature'] : '');
+        self::assertAvailable();
+        $kid = (string) ($license['key_id'] ?? '');
+        $sigB64 = (string) ($license['signature'] ?? '');
         if ($kid === '' || $sigB64 === '' || $publicKeyBase64 === '') {
             return false;
         }
         $pub = base64_decode($publicKeyBase64, true);
         $sig = base64_decode($sigB64, true);
-        if ($pub === false || $sig === false || strlen($pub) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+        if ($pub === false || $sig === false || strlen($pub) !== Ed25519::PUBLIC_KEY_BYTES) {
             return false;
         }
-        return sodium_crypto_sign_verify_detached($sig, self::canonical($license), $pub);
+        return Ed25519::verify(self::canonical($license), $sig, $pub);
     }
+
     /**
      * 验证 sync/status 响应签名。
      * 服务端 signResponse 后由入口追加 request_id，因此验签时必须忽略 request_id。
      */
-    public static function verifyResponse($resp, $publicKeyBase64)
+    public static function verifyResponse(array $resp, string $publicKeyBase64): bool
     {
-        self::assertSodium();
-        $kid = (string) (isset($resp['key_id']) ? $resp['key_id'] : '');
-        $sigB64 = (string) (isset($resp['signature']) ? $resp['signature'] : '');
+        self::assertAvailable();
+        $kid = (string) ($resp['key_id'] ?? '');
+        $sigB64 = (string) ($resp['signature'] ?? '');
         if ($kid === '' || $sigB64 === '' || $publicKeyBase64 === '') {
             return false;
         }
         $pub = base64_decode($publicKeyBase64, true);
         $sig = base64_decode($sigB64, true);
-        if ($pub === false || $sig === false || strlen($pub) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+        if ($pub === false || $sig === false || strlen($pub) !== Ed25519::PUBLIC_KEY_BYTES) {
             return false;
         }
-        return sodium_crypto_sign_verify_detached($sig, self::responseCanonical($resp), $pub);
+        return Ed25519::verify(self::responseCanonical($resp), $sig, $pub);
     }
+
     /** 安装实例请求签名（供 sync 请求使用），与服务端 installationCanonical 一致 */
-    public static function signInstallation($request, $secretKeyBase64)
+    public static function signInstallation(array $request, string $secretKeyBase64): string
     {
-        self::assertSodium();
+        self::assertAvailable();
         $secret = base64_decode($secretKeyBase64, true);
-        if ($secret === false) {
+        if ($secret === false || strlen($secret) !== Ed25519::SECRET_KEY_BYTES) {
             return '';
         }
-        return base64_encode(sodium_crypto_sign_detached(self::installationCanonical($request), $secret));
+        return base64_encode(Ed25519::sign(self::installationCanonical($request), $secret));
     }
+
     /** 许可证规范化签名串：字段白名单 + ksort + 固定类型转换 */
-    public static function canonical($payload)
+    public static function canonical(array $payload): string
     {
         $p = [];
         foreach (self::SIGNED_FIELDS as $f) {
-            $v = isset($payload[$f]) ? $payload[$f] : null;
+            $v = $payload[$f] ?? null;
             if (is_bool($v)) {
                 $v = $v ? '1' : '0';
             } elseif ($v === null) {
@@ -100,8 +117,9 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
+
     /** 与服务端 SigningService::signResponse 的规范化算法一致 */
-    public static function responseCanonical($resp)
+    public static function responseCanonical(array $resp): string
     {
         $r = $resp;
         // request_id 由 API 入口签名后追加，http 由客户端解析时追加，均不参与验签
@@ -120,13 +138,14 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
+
     /** 与服务端 LicenseServiceV2::installationCanonical 一致 */
-    public static function installationCanonical($in)
+    public static function installationCanonical(array $in): string
     {
-        $keys = ['license_id', 'installation_id', 'licensed_domain', 'current_host', 'timestamp', 'nonce'];
+        $keys = ['license_id','installation_id','licensed_domain','current_host','timestamp','nonce'];
         $p = [];
         foreach ($keys as $k) {
-            $p[$k] = (string) (isset($in[$k]) ? $in[$k] : '');
+            $p[$k] = (string) ($in[$k] ?? '');
         }
         ksort($p, SORT_STRING);
         $parts = [];
@@ -135,14 +154,16 @@ final class LicenseVerifier
         }
         return implode("\n", $parts);
     }
-    private static function json($v)
+
+    private static function json($v): string
     {
         return (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     }
-    private static function assertSodium()
+
+    private static function assertAvailable(): void
     {
         if (!self::available()) {
-            throw new UnavailableException('当前 PHP 环境缺少 Sodium 扩展（PHP 7.2+ 才内置），无法校验授权');
+            throw new UnavailableException('当前环境无法进行 Ed25519 验签，请检查框架文件是否完整');
         }
     }
 }
