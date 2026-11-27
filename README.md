@@ -21,8 +21,7 @@ Mini 有两个包，功能完全一致，只有 PHP 版本门槛不同：
 
 ## 环境要求
 
-- PHP 版本：见上表（必需 cURL、mbstring、json 扩展；ZipArchive 用于打包备份/静态包，可选）
-- 商业授权的签名校验（Ed25519）内置了纯 PHP 实现，不依赖 sodium 扩展。装了 sodium 的自动走加速路径，没装照样能验签解锁，只是签名稍慢
+- 仅需 cURL 扩展（ZipArchive 用于打包备份/静态包，可选）
 - 无 Composer、无前端构建、无 jQuery/Vue/React 本地依赖
 - 前台：纯本地 CSS（`assets/css/main.css`，GEO 知识库风格，零外部依赖、断网照样完整显示）
 - 后台：极简本地样式（`admin/assets/admin.css`，无需 CDN）
@@ -135,7 +134,7 @@ AI 密钥留空即纯手动模式：AI 按钮灰显，内容编辑、前台展�
 
 ## 任意 PHP 环境部署（不限操作系统 / Web 服务器）
 
-系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行上表要求的 PHP 版本就能用**，包含
+系统不绑定 nginx、Linux 或 PHP-FPM。**只要能运行 PHP 7.4+ 就能用**，包含
 `php -S` 内置服务器、Apache、IIS、Lighttpd、CGI/FastCGI、CLI，甚至 Windows / macOS。
 
 ### 选哪种方式
@@ -234,4 +233,15 @@ php cli/mini.php serve [端口]  # 用内置服务器启动（默认 8000）
 
 ## 许可
 
-见 LICENSE.txt。
+本软件采用商业授权，不是开源自由软件。条款全文见 [LICENSE.txt](LICENSE.txt)。
+
+- **免费许可**：完整建站、内容与版式编辑、SEO/GEO 配置、7 个机器可读端点、
+  体检报告查看、在线安全更新。无需授权码即可使用，保留版权署名。
+- **商业许可**：在授权域名内额外解锁 AI 内容生成、内容智能采集、AI 自动修复、
+  AI 批量问答、第三方素材增强、移除版权署名，以及商业版本更新。
+
+商业授权码在 <https://cms.wang/pricing> 购买，绑定一个注册主域名，
+该域名下的子域名与多套安装共享同一份授权。
+
+**未经授权不得销售、分销、转售本软件，不得反向工程，不得规避授权校验与功能门禁，
+也不得将本软件上传至公开代码托管平台。** 详见 LICENSE.txt 第二条。

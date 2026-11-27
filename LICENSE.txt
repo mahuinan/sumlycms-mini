@@ -1,20 +1,86 @@
 SumlyCMS Mini
-Copyright (c) 2026 Sumly
+Copyright (c) 2026 Sumly. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+本文件是 SumlyCMS Mini（简称"本软件"）的许可与授权条款。
+下载、安装或使用本软件，即表示您同意接受本条款的约束。
+若您不同意本条款，请勿下载、安装或使用本软件。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+一、许可授予
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1.1 免费许可
+未持有有效商业授权码的用户可以获得免费许可，在自有服务器上安装并使用本软件，
+用于建设和维护其自有的企业网站。免费许可包含：
+  - 完整的建站、内容管理、页面与版式编辑能力；
+  - SEO 与 GEO 配置，以及 llms.txt、ai.txt、ai-context.json 等机器可读端点的完整输出；
+  - 体检、扫描与报告的查看能力；
+  - 本软件的在线安全更新（security patch）。
+
+1.2 商业许可
+持有由 Sumly 官方签发并通过本软件后台「授权管理」页面完成激活的商业授权码的用户，
+在授权覆盖的域名范围内可额外获得商业功能，具体以授权码所载功能清单为准，
+包括但不限于：AI 内容生成、内容智能采集、AI 自动修复采纳、AI 批量问答生成、
+第三方素材与地图增强、移除站点版权署名，以及商业授权版本更新。
+
+二、禁止行为
+
+未经 Sumly 书面授权，任何人不得实施下列行为：
+
+2.1 销售、分销、出租、出借、转让本软件，或以本软件为基础提供任何形式的
+    建站服务、网站代建服务、代运维服务、技术支持服务并据此收费；
+2.2 对本软件进行反编译、反汇编、反向工程，或以其他任何方式尝试获取其源代码、
+    目标代码、算法、模型结构与业务逻辑；
+2.3 删除、遮盖、篡改或以任何方式规避本软件中的授权校验、签名验证、
+    功能门禁、版权署名、版本标记或其他保护性机制；
+2.4 伪造、修改、破解授权码，或以未获授权的域名、安装实例使用本软件的商业功能；
+2.5 将本软件的源代码或可执行代码上传至任何公开代码托管、镜像、下载或分发平台，
+    使他人可以从中获得本软件的完整或实质等同的副本。
+
+三、授权范围与域名绑定
+
+3.1 一份商业授权绑定一个注册主域名。该主域名下的子域名、WWW 变体
+    以及同一主域名下的多个安装实例共享同一份授权，不另行收费。
+3.2 域名所有权通过 HTTP 文件验证方式确认，验证细节见本软件后台「授权管理」页面。
+3.3 超出授权域名范围的安装实例不享有商业功能。
+3.4 授权可被签发方吊销或暂停。授权失效后，本软件的免费功能继续可用，
+    已发布的内容与前台站点照常运行。
+
+四、知识产权
+
+4.1 本软件的源代码、程序文件、文档、界面设计、模板、规则库、行业画像、
+    问答库及其他全部组成部分，其著作权及所有权均归 Sumly 所有。
+4.2 除本条款明确授予的许可外，不授予任何其他权利，包括但不限于著作权、
+    专利权、商标权或商业秘密的任何明示或默示许可。
+4.3 授权码、许可证书、签名密钥等属于 Sumly 的商业秘密，不得复制、传播或公开。
+
+五、商标与署名
+
+5.1 Sumly、SumlyCMS 及其相关标识为 Sumly 的商标。未经书面许可，
+    不得使用上述标识，或使用可能造成混淆的近似标识。
+5.2 在未持有有效商业授权的情况下使用本软件，应保留本软件默认输出的版权署名。
+    移除署名属于商业功能，仅对持有有效授权码的安装实例开放。
+
+六、第三方组件
+
+本软件包含的部分第三方开源组件，依其各自的许可协议发布。
+使用本软件时，相关第三方组件的许可条款一并适用。
+
+七、担保与责任限制
+
+7.1 本软件按"现状"提供，不附带任何明示或默示的担保，包括但不限于对
+    适销性、特定用途适用性及不侵权的担保。
+7.2 在法律允许的最大范围内，Sumly 对因使用或无法使用本软件而产生的任何
+    直接、间接、偶然、特殊或后果性损害不承担责任，无论该损害如何发生。
+
+八、终止
+
+您违反本条款中任何禁止行为的，本许可自违反之日起自动终止。
+终止后，您应立即停止使用并删除本软件的全部副本。
+因违反本条款造成的损失，Sumly 保留依法追究的权利。
+
+九、联系方式
+
+授权咨询、商务合作与侵权举报：
+  官网：https://cms.wang
+  授权管理入口：https://cms.wang/pricing
+
+版权所有 © 2026 Sumly。未经许可，不得复制、修改、分发或销售本软件。
