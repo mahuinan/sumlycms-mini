@@ -1,276 +1,40 @@
 <?php
-if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
+
+if (!defined('MINI_ADMIN_VIEW_ENTRY')) {
+    http_response_code(403);
+    exit;
+}
 use Mini\AIClient;
 use Mini\InternalLink;
-        headerHtml('content');
-        if (isset($_GET['err'])) {
-            echo '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700"><span class="font-bold">✕</span><span>slug 与其他内容重复，请更换。</span></div>';
-        }
-        $aiAssistOn = (new AIClient($aiCfg))->enabled();
-        if (!$aiAssistOn) {
-            echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
-                . '<span>AI 还没配，智能补全暂时用不了。手动编辑和保存照常。</span>'
-                . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>'
-                . '</div>';
-        }
-        echo '<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">'
-            . '<div class="flex flex-wrap items-center justify-between gap-3 mb-5">'
-            . '<h2 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-blue-600">编辑：' . e($file) . '</h2>'
-            . '<div class="flex flex-wrap items-center gap-2">'
-            . ($aiAssistOn ? '<button type="button" id="ai-toggle" class="' . bc('sm') . '">🤖 AI助手 ▼</button>' : '')
-            . '<select id="tpl-select" class="' . ic() . ' text-sm" style="width:auto;min-width:158px;padding-top:.4rem;padding-bottom:.4rem">'
-            . '<option value="">📑 内容模板 ▼</option>'
-            . '<optgroup label="内置模板">'
-            . '<option value="product">产品介绍</option>'
-            . '<option value="news">新闻资讯</option>'
-            . '<option value="case">客户案例</option>'
-            . '<option value="faq">常见问答(FAQ)</option>'
-            . '</optgroup>'
-            . '<optgroup label="自定义模板" id="tpl-custom-group"></optgroup>'
-            . '<option value="__save__">💾 保存当前为自定义模板</option>'
-            . '<option value="__manage__">🗑 管理自定义模板</option>'
-            . '</select>'
-            . '</div></div>'
-            . '<form method="post" id="edit-form" data-global-area="' . e((string) ($site['company']['service_area'] ?? '')) . '" data-ai-on="' . ($aiAssistOn ? '1' : '0') . '">'
-            . '<input type="hidden" name="do" value="save_content"><input type="hidden" name="file" value="' . e($file) . '">'
-            // ===== v2.1 P1 · AI 一键完善面板（默认收起；AI 关闭时完全不渲染）=====
-            . ($aiAssistOn
-                ? '<div id="ai-panel" style="display:none" class="mb-5 border border-blue-200 bg-blue-50/40 rounded-lg p-4">'
-                    . '<div class="text-sm font-semibold text-slate-800 mb-1">🤖 AI 一键完善</div>'
-                    . '<p class="text-xs text-slate-500 mb-3 mt-0">勾选需要的内容 → 一键生成 → 逐项预览 / 编辑 → 确认采纳后才写入。已手动编辑过的字段会被跳过，AI 不会覆盖。</p>'
-                    . '<div class="text-xs text-slate-500 mb-3">建议状态：🟡 待确认　·　✅ 已采纳　·　⊘ 已忽略　·　✏️ 已手动编辑</div>'
-                    . '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">'
-                    . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-title" checked class="w-4 h-4 accent-blue-600"> 页面标题优化 · 20–50字含核心词+地区</label>'
-                    . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-description" checked class="w-4 h-4 accent-blue-600"> Meta描述生成 · 80–150字</label>'
-                    . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-keywords" checked class="w-4 h-4 accent-blue-600"> 关键词提取 · 3–5个</label>'
-                    . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-region_tag" checked class="w-4 h-4 accent-blue-600"> 地区标签建议 · 一句话本地定位</label>'
-                    . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-alt_suggestions" checked class="w-4 h-4 accent-blue-600"> 图片Alt补全 · 基于页面上下文</label>'
-                    . '</div>'
-                    . '<div class="flex flex-wrap items-center gap-2 mt-3">'
-                    . '<button type="button" id="ai-gen" class="' . bc('sm') . '">🤖 生成已勾选内容</button>'
-                    . '<button type="button" id="ai-close" class="' . bc('sm-ghost') . '">关闭</button>'
-                    . '<span id="ai-status" class="text-xs text-slate-500"></span>'
-                    . '</div>'
-                    . '<div id="ai-result" class="mt-3"></div>'
-                    . '<div id="ai-actions" style="display:none" class="mt-3 border-t border-blue-200 pt-3">'
-                    . '<div class="flex flex-wrap items-center gap-2">'
-                    . '<button type="button" id="ai-confirm" class="' . bc('sm-ok') . '">✅ 全部确认采纳（写入并保存）</button>'
-                    . '<button type="button" id="ai-reset" class="' . bc('sm-ghost') . '">↩️ 重置AI建议</button>'
-                    . '</div>'
-                    . '<p class="text-xs text-slate-500 mt-2 mb-0">每条建议可单独「✅ 确认」（只回填该条）或「忽略」（不写入）；「全部确认采纳」会把剩余 🟡待确认 项一次性回填并保存，已忽略项不会被写入。重置会恢复所有字段到打开编辑页时的初始内容并清空建议区。未确认、未保存前任何内容都不会写入文件。</p>'
-                    . '</div>'
-                    . '</div>'
-                : '')
-            // ===== P1：编辑页三标签（基本内容 / SEO与GEO / 高级设置）=====
-            . '<div class="mini-etabs flex flex-wrap items-center gap-2 mb-5 border-b border-slate-200 pb-3">'
-            . '<button type="button" data-etab-btn="basic" class="' . bc() . '">📄 基本内容</button>'
-            . '<button type="button" data-etab-btn="seo" class="' . bc('ghost') . '">🔍 SEO与GEO</button>'
-            . '<button type="button" data-etab-btn="advanced" class="' . bc('ghost') . '">⚙️ 高级设置</button>'
-            . '</div>'
-            . '<div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-etab="basic">'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">标题 <span class="text-slate-400">（失焦自动生成 slug）</span></label><input name="title" id="et-title" class="' . ic() . '" value="' . e($doc['meta']['title']) . '"></div>'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">链接标识 slug</label><div class="flex gap-2"><input name="slug" id="et-slug" class="' . ic() . ' flex-1" value="' . e($doc['meta']['slug']) . '"><button type="button" id="et-slug-reset" class="' . bc('sm-ghost') . '" title="按标题重新生成">🔄</button></div><p id="et-slug-msg" class="text-xs text-slate-400 mt-1 mb-0"></p></div>'
-            . '<input type="hidden" name="type" value="' . e($doc['meta']['type']) . '">'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">发布时间</label><input type="date" name="date" class="' . ic() . '" value="' . e($editDate) . '"></div>'
-            . '</div>'
-            . '<div class="mt-4" data-etab="seo"><label class="block text-xs text-slate-500 mb-1.5">页面描述（SEO description · 建议 80–160 字）</label><input name="summary" id="et-summary" class="' . ic() . '" value="' . e($doc['meta']['summary']) . '"></div>'
-            . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-1.5">封面图（可上传 / 可填 URL，留空用默认 · 建议 1200×630px）</label>' . imageFieldHtml('image', $doc['meta']['image'], 'image_alt', (string) ($doc['meta']['image_alt'] ?? '')) . '</div>'
-            // ===== 文章内容增强：本文图库 + Unsplash 检索（折叠，默认收起） =====
-            . '<input type="hidden" name="gallery_json" id="gallery-json" value="' . e($galleryJson) . '">'
-            . '<details class="mt-4 border border-slate-200 rounded-lg p-3" open data-etab="basic">'
-            . '<summary class="cursor-pointer font-medium text-sm text-slate-700">▾ 📷 本文图库（点击插入正文 / 移除）</summary>'
-            . '<div id="gallery-grid" class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3"></div>'
-            . '<div class="flex flex-wrap items-center gap-2 mt-3">'
-            . '<button type="button" id="gallery-set-cover" class="' . bc('sm-ghost') . '">使用第一张为封面</button>'
-            . '<span class="text-xs text-slate-400">点击缩略图插入正文；移除只影响本文图库，不删除已下载文件。</span></div>'
-            . '</details>'
-            . ($uOn
-                ? '<details class="mt-4 border border-slate-200 rounded-lg p-3" id="unsplash-panel" data-etab="basic">'
-                    . '<summary class="cursor-pointer font-medium text-sm text-slate-700">▾ 🖼️ 免费图库搜索（Unsplash）</summary>'
-                    . '<div class="flex flex-wrap gap-2 mt-3">'
-                    . '<input id="unsplash-kw" class="' . ic() . ' flex-1 min-w-48" placeholder="关键词，如：工业设备 清洁" value="">'
-                    . '<button type="button" id="unsplash-search" class="' . bc() . '">搜索图片</button></div>'
-                    . '<div id="unsplash-results" class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3"></div>'
-                    . '<p id="unsplash-msg" class="text-xs text-slate-400 mt-3 mb-0"></p>'
-                    . '<p class="text-xs text-slate-400 mt-2 mb-0">📷 图片由 Unsplash (unsplash.com) 提供，遵循 Unsplash 许可协议可免费商用；下载后自动重命名、压缩并保存到本地 storage/media/，保留作者与来源标注。</p>'
-                    . '</details>'
-                : '')
-            . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-1.5">标签（输入后回车添加，或从已有标签中选择；空 = 不显示相关内容区块）</label>'
-            . '<input name="tags" id="et-tags" class="' . ic() . '" value="' . e(implode(',', $doc['meta']['tags'])) . '">'
-            . '<p class="text-xs text-slate-400 mt-1">支持自由创建新标签；已有标签自动提示，回车确认，点 × 移除。提交格式仍为逗号分隔，不影响保存与前台读取。</p></div>'
-            // GEO v1.1 区（归入 SEO与GEO 标签）
-            . '<details open class="mt-4 border border-slate-200 rounded-lg p-3" data-etab="seo">'
-            . '<summary class="cursor-pointer font-medium text-sm text-slate-700">🗺️ 本地优化 GEO（服务地区 / 地区关键词 / 后缀）</summary>'
-            . '<div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">页面服务地区</label><input name="geo_service_area" class="' . ic() . '" value="' . e($doc['meta']['geo_service_area'] ?? '') . '" placeholder="如：上海,江苏,浙江"><p class="text-xs text-slate-400 mt-1">留空继承全局设置，逗号分隔多地区</p></div>'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">地区关键词</label><input name="geo_keywords" class="' . ic() . '" value="' . e($doc['meta']['geo_keywords'] ?? '') . '" placeholder="如：上海设备,本地安装"><p class="text-xs text-slate-400 mt-1">用于页面 SEO 与结构化标签</p></div>'
-            . '</div>'
-            . '<div class="mt-3"><label class="block text-xs text-slate-500 mb-1.5">页面地区标签</label><input name="geo_region_tag" class="' . ic() . '" value="' . e($doc['meta']['geo_region_tag'] ?? '') . '" placeholder="如：上海本地服务 · 次日到达"><p class="text-xs text-slate-400 mt-1">显示在页面底部，空则不显示</p></div>'
-            . '<label class="flex items-center gap-2 text-sm text-slate-600 mt-3"><input type="checkbox" name="geo_hide_from_llms" value="1"' . (!empty($doc['meta']['geo_hide_from_llms']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 隐藏此页面，不加入 llms.txt 索引</label>'
-            . '</details>'
-            . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-2">正文（富文本 · UEditorPlus 全功能编辑器，支持图片/视频/附件/表格/公式）</label>'
-            . '<script id="ue-editor" type="text/plain">' . $ueInitial . '</script>'
-            . '<textarea name="body" id="ue-body" class="hidden">' . e($doc['body']) . '</textarea>'
-            . '<p class="text-xs text-slate-400 mt-2">图片/附件通过编辑器工具栏上传，自动存入 storage/media/；保存后前台即时更新，GEO 端点同步。</p></div>'
-            // ===== P1 任务1：SEO 检测面板（归入 SEO与GEO 标签，实时计算，保存不阻断）=====
-            . '<details open class="mt-4 border border-slate-200 rounded-lg p-3" id="seo-panel" data-etab="seo">'
-            . '<summary class="cursor-pointer font-medium text-sm text-slate-700 flex items-center gap-2">'
-            . '<span>▾ SEO 检测</span>'
-            . '<span id="seo-score-badge" class="inline-block px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">检测中…</span>'
-            . '</summary>'
-            . '<div class="mt-3" id="seo-panel-body">'
-            . '<p class="text-xs text-slate-400 mb-3">随标题 / 描述 / 正文实时计算，仅作提示，不影响保存。所有新字段非必填，留空不报错。</p>'
-            // 实时预览
-            . '<div id="seo-preview" class="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3">'
-            . '<div class="text-xs font-semibold text-slate-600 mb-2">📊 实时预览 · 搜索结果 / llms.txt / AI 读取</div>'
-            . '<div class="text-blue-700 text-sm truncate" data-pv-title>页面标题</div>'
-            . '<div class="text-emerald-700 text-xs" data-pv-url>/page</div>'
-            . '<div class="text-slate-500 text-xs mt-1 leading-relaxed" data-pv-desc>（页面描述留空时自动继承站点描述）</div>'
-            . '</div>'
-            . '<div id="seo-items" class="space-y-2"></div>'
-            . '<div id="seo-ai-box" class="mt-3 hidden"></div>'
-            . '</div></details>'
-            // ===== P1：高级设置标签 =====
-            . '<div data-etab="advanced" class="mt-4">'
-            . '<div class="border border-slate-200 rounded-lg p-4">'
-            . '<h3 class="text-sm font-semibold text-slate-700 mb-3">⚙️ 高级设置</h3>'
-            . '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">排序权重</label><input name="sort_weight" type="number" class="' . ic() . '" value="' . (int) ($doc['meta']['sort_weight'] ?? 0) . '"><p class="text-xs text-slate-400 mt-1">数字越大越靠前；影响首页/列表页展示顺序</p></div>'
-            . '<div><label class="block text-xs text-slate-500 mb-1.5">状态</label><select name="status" class="' . ic() . '">'
-            . '<option value="published"' . (($doc['meta']['status'] ?? 'published') === 'published' ? ' selected' : '') . '>已发布</option>'
-            . '<option value="draft"' . (($doc['meta']['status'] ?? '') === 'draft' ? ' selected' : '') . '>草稿</option>'
-            . '<option value="hidden"' . (($doc['meta']['status'] ?? '') === 'hidden' ? ' selected' : '') . '>隐藏（仅直接链接可访问）</option>'
-            . '</select><p class="text-xs text-slate-400 mt-1">隐藏：不输出到 sitemap/列表/AI 索引，直接 URL 可访问</p></div>'
-            . '</div>'
-            . '<div class="mt-4 space-y-2">'
-            . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="hide_breadcrumb" value="1"' . (!empty($doc['meta']['hide_breadcrumb']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 不输出面包屑导航</label>'
-            . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="hide_related" value="1"' . (!empty($doc['meta']['hide_related']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 不显示相关推荐</label>'
-            . '</div>'
-            . '<p class="text-xs text-slate-400 mt-3 mb-0">自定义模板选项仅在主题目录存在对应模板文件时提供；当前站点使用统一模板，暂不显示该项。</p>'
-            . '</div>'
-            // ===== P1 任务5：内链建议 + 反向内链（归入高级设置）=====
-            . '<div class="mt-4">' . ilPanelHtml($ilSug, $ilIn, $file, InternalLink::relationsFor($file)) . '</div>'
-            . '</div>'
-            // 保存按钮：三标签共用，始终可见
-            . '<div class="flex flex-wrap items-center gap-3 mt-5 border-t border-slate-100 pt-5"><button class="' . bc('ok') . '">💾 保存</button>'
-            . '<a href="../index.php" target="_blank"><button type="button" class="' . bc('ghost') . '">预览前台</button></a>'
-            . '<span class="text-xs text-slate-400">无论当前在哪个标签，保存都会提交全部字段。</span></div>'
-            . '</form></div>';
-        // 图库交互：搜索 / 下载 / 插入正文 / 移除 / 设封面（失败只提示，不阻断保存）
-        echo '<script>(function(){'
-            . 'var inp=document.getElementById("gallery-json");if(!inp){return;}'
-            . 'var items=[];try{items=JSON.parse(inp.value||"[]");if(!Array.isArray(items)){items=[];}}catch(e){items=[];}'
-            . 'function esc(s){var d=document.createElement("div");d.textContent=(s==null?"":String(s));return d.innerHTML;}'
-            . 'function sync(){inp.value=JSON.stringify(items);}'
-            . 'function render(){var box=document.getElementById("gallery-grid");if(!box){return;}'
-            . 'if(!items.length){box.innerHTML=`<p class="text-xs text-slate-400">暂无图片。展开下方 Unsplash 搜索下载，或用编辑器上传后加入图库。</p>`;return;}'
-            . 'box.innerHTML="";items.forEach(function(it,i){var d=document.createElement("div");d.className="border border-slate-200 rounded-lg p-2";'
-            . 'd.innerHTML=`<img src="${esc(it.url)}" alt="${esc(it.alt||"")}" style="width:100%;height:88px;object-fit:cover;border-radius:6px">`
+headerHtml('content');
+if (isset($_GET['err'])) {
+    echo '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700"><span class="font-bold">✕</span><span>slug 与其他内容重复，请更换。</span></div>';
+}
+$aiAssistOn = (new AIClient($aiCfg))->enabled();
+if (!$aiAssistOn) {
+    echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">' . '<span>AI 还没配，智能补全暂时用不了。手动编辑和保存照常。</span>' . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>' . '</div>';
+}
+echo '<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">' . '<div class="flex flex-wrap items-center justify-between gap-3 mb-5">' . '<h2 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-blue-600">编辑：' . e($file) . '</h2>' . '<div class="flex flex-wrap items-center gap-2">' . ($aiAssistOn ? '<button type="button" id="ai-toggle" class="' . bc('sm') . '">🤖 AI助手 ▼</button>' : '') . '<select id="tpl-select" class="' . ic() . ' text-sm" style="width:auto;min-width:158px;padding-top:.4rem;padding-bottom:.4rem">' . '<option value="">📑 内容模板 ▼</option>' . '<optgroup label="内置模板">' . '<option value="product">产品介绍</option>' . '<option value="news">新闻资讯</option>' . '<option value="case">客户案例</option>' . '<option value="faq">常见问答(FAQ)</option>' . '</optgroup>' . '<optgroup label="自定义模板" id="tpl-custom-group"></optgroup>' . '<option value="__save__">💾 保存当前为自定义模板</option>' . '<option value="__manage__">🗑 管理自定义模板</option>' . '</select>' . '</div></div>' . '<form method="post" id="edit-form" data-global-area="' . e((string) (isset($site['company']['service_area']) ? $site['company']['service_area'] : '')) . '" data-ai-on="' . ($aiAssistOn ? '1' : '0') . '">' . '<input type="hidden" name="do" value="save_content"><input type="hidden" name="file" value="' . e($file) . '">' . ($aiAssistOn ? '<div id="ai-panel" style="display:none" class="mb-5 border border-blue-200 bg-blue-50/40 rounded-lg p-4">' . '<div class="text-sm font-semibold text-slate-800 mb-1">🤖 AI 一键完善</div>' . '<p class="text-xs text-slate-500 mb-3 mt-0">勾选需要的内容 → 一键生成 → 逐项预览 / 编辑 → 确认采纳后才写入。已手动编辑过的字段会被跳过，AI 不会覆盖。</p>' . '<div class="text-xs text-slate-500 mb-3">建议状态：🟡 待确认　·　✅ 已采纳　·　⊘ 已忽略　·　✏️ 已手动编辑</div>' . '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-title" checked class="w-4 h-4 accent-blue-600"> 页面标题优化 · 20–50字含核心词+地区</label>' . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-description" checked class="w-4 h-4 accent-blue-600"> Meta描述生成 · 80–150字</label>' . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-keywords" checked class="w-4 h-4 accent-blue-600"> 关键词提取 · 3–5个</label>' . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-region_tag" checked class="w-4 h-4 accent-blue-600"> 地区标签建议 · 一句话本地定位</label>' . '<label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" id="ai-opt-alt_suggestions" checked class="w-4 h-4 accent-blue-600"> 图片Alt补全 · 基于页面上下文</label>' . '</div>' . '<div class="flex flex-wrap items-center gap-2 mt-3">' . '<button type="button" id="ai-gen" class="' . bc('sm') . '">🤖 生成已勾选内容</button>' . '<button type="button" id="ai-close" class="' . bc('sm-ghost') . '">关闭</button>' . '<span id="ai-status" class="text-xs text-slate-500"></span>' . '</div>' . '<div id="ai-result" class="mt-3"></div>' . '<div id="ai-actions" style="display:none" class="mt-3 border-t border-blue-200 pt-3">' . '<div class="flex flex-wrap items-center gap-2">' . '<button type="button" id="ai-confirm" class="' . bc('sm-ok') . '">✅ 全部确认采纳（写入并保存）</button>' . '<button type="button" id="ai-reset" class="' . bc('sm-ghost') . '">↩️ 重置AI建议</button>' . '</div>' . '<p class="text-xs text-slate-500 mt-2 mb-0">每条建议可单独「✅ 确认」（只回填该条）或「忽略」（不写入）；「全部确认采纳」会把剩余 🟡待确认 项一次性回填并保存，已忽略项不会被写入。重置会恢复所有字段到打开编辑页时的初始内容并清空建议区。未确认、未保存前任何内容都不会写入文件。</p>' . '</div>' . '</div>' : '') . '<div class="mini-etabs flex flex-wrap items-center gap-2 mb-5 border-b border-slate-200 pb-3">' . '<button type="button" data-etab-btn="basic" class="' . bc() . '">📄 基本内容</button>' . '<button type="button" data-etab-btn="seo" class="' . bc('ghost') . '">🔍 SEO与GEO</button>' . '<button type="button" data-etab-btn="advanced" class="' . bc('ghost') . '">⚙️ 高级设置</button>' . '</div>' . '<div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-etab="basic">' . '<div><label class="block text-xs text-slate-500 mb-1.5">标题 <span class="text-slate-400">（失焦自动生成 slug）</span></label><input name="title" id="et-title" class="' . ic() . '" value="' . e($doc['meta']['title']) . '"></div>' . '<div><label class="block text-xs text-slate-500 mb-1.5">链接标识 slug</label><div class="flex gap-2"><input name="slug" id="et-slug" class="' . ic() . ' flex-1" value="' . e($doc['meta']['slug']) . '"><button type="button" id="et-slug-reset" class="' . bc('sm-ghost') . '" title="按标题重新生成">🔄</button></div><p id="et-slug-msg" class="text-xs text-slate-400 mt-1 mb-0"></p></div>' . '<input type="hidden" name="type" value="' . e($doc['meta']['type']) . '">' . '<div><label class="block text-xs text-slate-500 mb-1.5">发布时间</label><input type="date" name="date" class="' . ic() . '" value="' . e($editDate) . '"></div>' . '</div>' . '<div class="mt-4" data-etab="seo"><label class="block text-xs text-slate-500 mb-1.5">页面描述（SEO description · 建议 80–160 字）</label><input name="summary" id="et-summary" class="' . ic() . '" value="' . e($doc['meta']['summary']) . '"></div>' . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-1.5">封面图（可上传 / 可填 URL，留空用默认 · 建议 1200×630px）</label>' . imageFieldHtml('image', $doc['meta']['image'], 'image_alt', (string) (isset($doc['meta']['image_alt']) ? $doc['meta']['image_alt'] : '')) . '</div>' . '<input type="hidden" name="gallery_json" id="gallery-json" value="' . e($galleryJson) . '">' . '<details class="mt-4 border border-slate-200 rounded-lg p-3" open data-etab="basic">' . '<summary class="cursor-pointer font-medium text-sm text-slate-700">▾ 📷 本文图库（点击插入正文 / 移除）</summary>' . '<div id="gallery-grid" class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3"></div>' . '<div class="flex flex-wrap items-center gap-2 mt-3">' . '<button type="button" id="gallery-set-cover" class="' . bc('sm-ghost') . '">使用第一张为封面</button>' . '<span class="text-xs text-slate-400">点击缩略图插入正文；移除只影响本文图库，不删除已下载文件。</span></div>' . '</details>' . ($uOn ? '<details class="mt-4 border border-slate-200 rounded-lg p-3" id="unsplash-panel" data-etab="basic">' . '<summary class="cursor-pointer font-medium text-sm text-slate-700">▾ 🖼️ 免费图库搜索（Unsplash）</summary>' . '<div class="flex flex-wrap gap-2 mt-3">' . '<input id="unsplash-kw" class="' . ic() . ' flex-1 min-w-48" placeholder="关键词，如：工业设备 清洁" value="">' . '<button type="button" id="unsplash-search" class="' . bc() . '">搜索图片</button></div>' . '<div id="unsplash-results" class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3"></div>' . '<p id="unsplash-msg" class="text-xs text-slate-400 mt-3 mb-0"></p>' . '<p class="text-xs text-slate-400 mt-2 mb-0">📷 图片由 Unsplash (unsplash.com) 提供，遵循 Unsplash 许可协议可免费商用；下载后自动重命名、压缩并保存到本地 storage/media/，保留作者与来源标注。</p>' . '</details>' : '') . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-1.5">标签（输入后回车添加，或从已有标签中选择；空 = 不显示相关内容区块）</label>' . '<input name="tags" id="et-tags" class="' . ic() . '" value="' . e(implode(',', $doc['meta']['tags'])) . '">' . '<p class="text-xs text-slate-400 mt-1">支持自由创建新标签；已有标签自动提示，回车确认，点 × 移除。提交格式仍为逗号分隔，不影响保存与前台读取。</p></div>' . '<details open class="mt-4 border border-slate-200 rounded-lg p-3" data-etab="seo">' . '<summary class="cursor-pointer font-medium text-sm text-slate-700">🗺️ 本地优化 GEO（服务地区 / 地区关键词 / 后缀）</summary>' . '<div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">' . '<div><label class="block text-xs text-slate-500 mb-1.5">页面服务地区</label><input name="geo_service_area" class="' . ic() . '" value="' . e(isset($doc['meta']['geo_service_area']) ? $doc['meta']['geo_service_area'] : '') . '" placeholder="如：上海,江苏,浙江"><p class="text-xs text-slate-400 mt-1">留空继承全局设置，逗号分隔多地区</p></div>' . '<div><label class="block text-xs text-slate-500 mb-1.5">地区关键词</label><input name="geo_keywords" class="' . ic() . '" value="' . e(isset($doc['meta']['geo_keywords']) ? $doc['meta']['geo_keywords'] : '') . '" placeholder="如：上海设备,本地安装"><p class="text-xs text-slate-400 mt-1">用于页面 SEO 与结构化标签</p></div>' . '</div>' . '<div class="mt-3"><label class="block text-xs text-slate-500 mb-1.5">页面地区标签</label><input name="geo_region_tag" class="' . ic() . '" value="' . e(isset($doc['meta']['geo_region_tag']) ? $doc['meta']['geo_region_tag'] : '') . '" placeholder="如：上海本地服务 · 次日到达"><p class="text-xs text-slate-400 mt-1">显示在页面底部，空则不显示</p></div>' . '<label class="flex items-center gap-2 text-sm text-slate-600 mt-3"><input type="checkbox" name="geo_hide_from_llms" value="1"' . (!empty($doc['meta']['geo_hide_from_llms']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 隐藏此页面，不加入 llms.txt 索引</label>' . '</details>' . '<div class="mt-4" data-etab="basic"><label class="block text-xs text-slate-500 mb-2">正文（富文本 · UEditorPlus 全功能编辑器，支持图片/视频/附件/表格/公式）</label>' . '<script id="ue-editor" type="text/plain">' . $ueInitial . '</script>' . '<textarea name="body" id="ue-body" class="hidden">' . e($doc['body']) . '</textarea>' . '<p class="text-xs text-slate-400 mt-2">图片/附件通过编辑器工具栏上传，自动存入 storage/media/；保存后前台即时更新，GEO 端点同步。</p></div>' . '<details open class="mt-4 border border-slate-200 rounded-lg p-3" id="seo-panel" data-etab="seo">' . '<summary class="cursor-pointer font-medium text-sm text-slate-700 flex items-center gap-2">' . '<span>▾ SEO 检测</span>' . '<span id="seo-score-badge" class="inline-block px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">检测中…</span>' . '</summary>' . '<div class="mt-3" id="seo-panel-body">' . '<p class="text-xs text-slate-400 mb-3">随标题 / 描述 / 正文实时计算，仅作提示，不影响保存。所有新字段非必填，留空不报错。</p>' . '<div id="seo-preview" class="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3">' . '<div class="text-xs font-semibold text-slate-600 mb-2">📊 实时预览 · 搜索结果 / llms.txt / AI 读取</div>' . '<div class="text-blue-700 text-sm truncate" data-pv-title>页面标题</div>' . '<div class="text-emerald-700 text-xs" data-pv-url>/page</div>' . '<div class="text-slate-500 text-xs mt-1 leading-relaxed" data-pv-desc>（页面描述留空时自动继承站点描述）</div>' . '</div>' . '<div id="seo-items" class="space-y-2"></div>' . '<div id="seo-ai-box" class="mt-3 hidden"></div>' . '</div></details>' . '<div data-etab="advanced" class="mt-4">' . '<div class="border border-slate-200 rounded-lg p-4">' . '<h3 class="text-sm font-semibold text-slate-700 mb-3">⚙️ 高级设置</h3>' . '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' . '<div><label class="block text-xs text-slate-500 mb-1.5">排序权重</label><input name="sort_weight" type="number" class="' . ic() . '" value="' . (int) (isset($doc['meta']['sort_weight']) ? $doc['meta']['sort_weight'] : 0) . '"><p class="text-xs text-slate-400 mt-1">数字越大越靠前；影响首页/列表页展示顺序</p></div>' . '<div><label class="block text-xs text-slate-500 mb-1.5">状态</label><select name="status" class="' . ic() . '">' . '<option value="published"' . ((isset($doc['meta']['status']) ? $doc['meta']['status'] : 'published') === 'published' ? ' selected' : '') . '>已发布</option>' . '<option value="draft"' . ((isset($doc['meta']['status']) ? $doc['meta']['status'] : '') === 'draft' ? ' selected' : '') . '>草稿</option>' . '<option value="hidden"' . ((isset($doc['meta']['status']) ? $doc['meta']['status'] : '') === 'hidden' ? ' selected' : '') . '>隐藏（仅直接链接可访问）</option>' . '</select><p class="text-xs text-slate-400 mt-1">隐藏：不输出到 sitemap/列表/AI 索引，直接 URL 可访问</p></div>' . '</div>' . '<div class="mt-4 space-y-2">' . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="hide_breadcrumb" value="1"' . (!empty($doc['meta']['hide_breadcrumb']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 不输出面包屑导航</label>' . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="hide_related" value="1"' . (!empty($doc['meta']['hide_related']) ? ' checked' : '') . ' class="w-4 h-4 accent-blue-600"> 不显示相关推荐</label>' . '</div>' . '<p class="text-xs text-slate-400 mt-3 mb-0">自定义模板选项仅在主题目录存在对应模板文件时提供；当前站点使用统一模板，暂不显示该项。</p>' . '</div>' . '<div class="mt-4">' . ilPanelHtml($ilSug, $ilIn, $file, InternalLink::relationsFor($file)) . '</div>' . '</div>' . '<div class="flex flex-wrap items-center gap-3 mt-5 border-t border-slate-100 pt-5"><button class="' . bc('ok') . '">💾 保存</button>' . '<a href="../index.php" target="_blank"><button type="button" class="' . bc('ghost') . '">预览前台</button></a>' . '<span class="text-xs text-slate-400">无论当前在哪个标签，保存都会提交全部字段。</span></div>' . '</form></div>';
+// 图库交互：搜索 / 下载 / 插入正文 / 移除 / 设封面（失败只提示，不阻断保存）
+echo '<script>(function(){' . 'var inp=document.getElementById("gallery-json");if(!inp){return;}' . 'var items=[];try{items=JSON.parse(inp.value||"[]");if(!Array.isArray(items)){items=[];}}catch(e){items=[];}' . 'function esc(s){var d=document.createElement("div");d.textContent=(s==null?"":String(s));return d.innerHTML;}' . 'function sync(){inp.value=JSON.stringify(items);}' . 'function render(){var box=document.getElementById("gallery-grid");if(!box){return;}' . 'if(!items.length){box.innerHTML=`<p class="text-xs text-slate-400">暂无图片。展开下方 Unsplash 搜索下载，或用编辑器上传后加入图库。</p>`;return;}' . 'box.innerHTML="";items.forEach(function(it,i){var d=document.createElement("div");d.className="border border-slate-200 rounded-lg p-2";' . 'd.innerHTML=`<img src="${esc(it.url)}" alt="${esc(it.alt||"")}" style="width:100%;height:88px;object-fit:cover;border-radius:6px">`
               + `<span class="photo-attribution" style="display:block;font-size:.7rem;color:#64748b;margin:4px 0">${it.source&&String(it.source).toLowerCase().indexOf("unsplash")>=0?"Photo via Unsplash"+(it.author?" · "+esc(it.author):""):esc("本地上传"+(it.author?" · "+it.author:""))}</span>`
               + `<div class="text-xs truncate" style="color:${it.alt?"#475569":"#dc2626"}" title="${esc(it.alt||"")}">Alt: ${esc(it.alt||"未填写")}${it.alt_manual?" · 手动":""}</div>`
               + `<button type="button" data-act="insert" data-i="${i}" class="bg-blue-600 text-white text-xs px-2 py-1 rounded mr-1 mt-1">插入正文</button>`
               + `<button type="button" data-act="remove" data-i="${i}" class="bg-slate-100 text-slate-700 text-xs px-2 py-1 rounded mt-1">移除</button>`
               + `<div class="flex flex-wrap gap-1 mt-1"><button type="button" data-act="alt-edit" data-i="${i}" class="bg-slate-100 text-slate-700 text-xs px-2 py-1 rounded">编辑Alt</button>`
-              + `<button type="button" data-act="alt-regen" data-i="${i}" class="bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded">🤖 重新生成</button></div>`;'
-            . 'box.appendChild(d);});}'
-            . 'var grid=document.getElementById("gallery-grid");if(grid){grid.addEventListener("click",function(ev){'
-            . 'var b=ev.target.closest("button[data-act]");if(!b){return;}var i=parseInt(b.getAttribute("data-i"),10);'
-            . 'if(isNaN(i)||!items[i]){return;}var act=b.getAttribute("data-act");'
-            . 'if(act==="remove"){items.splice(i,1);sync();render();return;}'
-            . 'if(act==="alt-edit"){var v=window.prompt("图片 Alt 文本（留空 = 自动使用页面标题）",items[i].alt||"");'
-            . 'if(v!==null){items[i].alt=v.trim().slice(0,200);items[i].alt_manual=items[i].alt!=="";sync();render();}return;}'
-            . 'if(act==="alt-regen"){if(window.__miniAltRegen){window.__miniAltRegen(i);}return;}'
-            . 'var it=items[i];var html=`<figure><img src="${esc(it.url)}" alt="${esc(it.alt||"")}" style="max-width:100%">`
-              + `<figcaption>${esc(it.alt||"")}${it.source?" · Photo via Unsplash"+(it.author?" · "+esc(it.author):""):""}</figcaption></figure>`;'
-            . 'if(window.__miniUE){window.__miniUE.execCommand("insertHtml",html);}else{var ta=document.getElementById("ue-body");if(ta){ta.value+=html;}}});}'
-            . 'var cover=document.getElementById("gallery-set-cover");if(cover){cover.addEventListener("click",function(){'
-            . 'if(!items.length){return;}var f=document.querySelector("input[name=image]");if(f){f.value=items[0].url;f.dispatchEvent(new Event("input",{bubbles:true}));}'
-            . 'var ai=document.querySelector("input[name=image_alt]");if(ai){ai.value=String(items[0].alt||"");}});}'
-            . 'function post(obj){var fd=new FormData();Object.keys(obj).forEach(function(k){fd.append(k,obj[k]||"");});'
-            . 'return fetch("index.php",{method:"POST",body:fd}).then(function(r){return r.json();});}'
-            . 'var sb=document.getElementById("unsplash-search");if(sb){sb.addEventListener("click",function(){'
-            . 'var kw=document.getElementById("unsplash-kw").value.trim();var msg=document.getElementById("unsplash-msg");'
-            . 'if(!kw){msg.textContent="请输入关键词";return;}msg.textContent="正在搜索…";'
-            . 'post({do:"unsplash_search",keyword:kw}).then(function(r){'
-            . 'if(!r.ok){msg.textContent="搜索失败："+(r.error||"未知错误");return;}'
-            . 'var box=document.getElementById("unsplash-results");box.innerHTML="";'
-            . 'if(!r.items.length){msg.textContent="没有找到图片，换个关键词试试";return;}'
-            . 'msg.textContent="共 "+r.total+" 张，显示 "+r.items.length+" 张";'
-            . 'r.items.forEach(function(p){var d=document.createElement("div");d.className="border border-slate-200 rounded-lg p-2";'
-            . 'd.innerHTML=`<img src="${esc(p.thumb)}" alt="${esc(p.alt||"")}" style="width:100%;height:110px;object-fit:cover;border-radius:6px">`
+              + `<button type="button" data-act="alt-regen" data-i="${i}" class="bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded">🤖 重新生成</button></div>`;' . 'box.appendChild(d);});}' . 'var grid=document.getElementById("gallery-grid");if(grid){grid.addEventListener("click",function(ev){' . 'var b=ev.target.closest("button[data-act]");if(!b){return;}var i=parseInt(b.getAttribute("data-i"),10);' . 'if(isNaN(i)||!items[i]){return;}var act=b.getAttribute("data-act");' . 'if(act==="remove"){items.splice(i,1);sync();render();return;}' . 'if(act==="alt-edit"){var v=window.prompt("图片 Alt 文本（留空 = 自动使用页面标题）",items[i].alt||"");' . 'if(v!==null){items[i].alt=v.trim().slice(0,200);items[i].alt_manual=items[i].alt!=="";sync();render();}return;}' . 'if(act==="alt-regen"){if(window.__miniAltRegen){window.__miniAltRegen(i);}return;}' . 'var it=items[i];var html=`<figure><img src="${esc(it.url)}" alt="${esc(it.alt||"")}" style="max-width:100%">`
+              + `<figcaption>${esc(it.alt||"")}${it.source?" · Photo via Unsplash"+(it.author?" · "+esc(it.author):""):""}</figcaption></figure>`;' . 'if(window.__miniUE){window.__miniUE.execCommand("insertHtml",html);}else{var ta=document.getElementById("ue-body");if(ta){ta.value+=html;}}});}' . 'var cover=document.getElementById("gallery-set-cover");if(cover){cover.addEventListener("click",function(){' . 'if(!items.length){return;}var f=document.querySelector("input[name=image]");if(f){f.value=items[0].url;f.dispatchEvent(new Event("input",{bubbles:true}));}' . 'var ai=document.querySelector("input[name=image_alt]");if(ai){ai.value=String(items[0].alt||"");}});}' . 'function post(obj){var fd=new FormData();Object.keys(obj).forEach(function(k){fd.append(k,obj[k]||"");});' . 'return fetch("index.php",{method:"POST",body:fd}).then(function(r){return r.json();});}' . 'var sb=document.getElementById("unsplash-search");if(sb){sb.addEventListener("click",function(){' . 'var kw=document.getElementById("unsplash-kw").value.trim();var msg=document.getElementById("unsplash-msg");' . 'if(!kw){msg.textContent="请输入关键词";return;}msg.textContent="正在搜索…";' . 'post({do:"unsplash_search",keyword:kw}).then(function(r){' . 'if(!r.ok){msg.textContent="搜索失败："+(r.error||"未知错误");return;}' . 'var box=document.getElementById("unsplash-results");box.innerHTML="";' . 'if(!r.items.length){msg.textContent="没有找到图片，换个关键词试试";return;}' . 'msg.textContent="共 "+r.total+" 张，显示 "+r.items.length+" 张";' . 'r.items.forEach(function(p){var d=document.createElement("div");d.className="border border-slate-200 rounded-lg p-2";' . 'd.innerHTML=`<img src="${esc(p.thumb)}" alt="${esc(p.alt||"")}" style="width:100%;height:110px;object-fit:cover;border-radius:6px">`
               + `<span class="photo-attribution" style="display:block;font-size:.7rem;color:#64748b;margin:4px 0;height:2.2em;overflow:hidden">Photo via Unsplash${p.author?" · "+esc(p.author):""}</span>`
-              + `<button type="button" class="bg-emerald-600 text-white text-xs px-2 py-1 rounded">↓ 下载到图库</button>`;'
-            . 'd.querySelector("button").addEventListener("click",function(){var btn=this;btn.disabled=true;btn.textContent="下载中…";'
-            . 'post({do:"unsplash_download",id:p.id,raw:p.raw,alt:p.alt,author:p.author,author_url:p.author_url,keyword:kw})'
-            . '.then(function(dr){btn.disabled=false;btn.textContent="↓ 下载到图库";'
-            . 'if(!dr.ok){msg.textContent="下载失败："+(dr.error||"未知错误");return;}'
-            . 'items.push(dr.item);sync();render();msg.textContent="已加入本文图库，记得点击保存";})'
-            . '.catch(function(){btn.disabled=false;btn.textContent="↓ 下载到图库";msg.textContent="下载失败，请稍后重试";});});'
-            . 'box.appendChild(d);});}).catch(function(){msg.textContent="搜索失败，请稍后重试";});});}'
-            . 'window.__miniGallery={get:function(){return items;},set:function(a){items=a;sync();render();}};'
-            . 'render();'
-            . '})();</script>';
-        // ===== P1：三标签切换 + slug 自动生成 + 实时预览 =====
-        echo '<script>(function(){'
-            . 'var btns=document.querySelectorAll("[data-etab-btn]"),panes=document.querySelectorAll("[data-etab]");'
-            . 'if(!btns.length)return;'
-            . 'function activate(name){'
-            . '  btns.forEach(function(b){var on=b.getAttribute("data-etab-btn")===name;'
-            . '    b.className=on?b.className.replace(/bg-slate-100 text-slate-700 hover:bg-slate-200/,"bg-blue-600 text-white hover:bg-blue-700"):b.className.replace(/bg-blue-600 text-white hover:bg-blue-700/,"bg-slate-100 text-slate-700 hover:bg-slate-200");});'
-            . '  panes.forEach(function(p){p.style.display=p.getAttribute("data-etab")===name?"":"none";});'
-            . '  if(window.__miniUE&&window.__miniUE.resize){try{window.__miniUE.resize();}catch(e){}}'
-            . '}'
-            . 'btns.forEach(function(b){b.addEventListener("click",function(){activate(b.getAttribute("data-etab-btn"));});});'
-            . 'activate("basic");'
-            // slug 按标题重新生成：ASCII 标题走规则（离线），中文标题走 AI 端点（提示词来自 slug_rules.json）
-            . 'var title=document.getElementById("et-title"),slug=document.getElementById("et-slug"),sr=document.getElementById("et-slug-reset"),sm=document.getElementById("et-slug-msg"),ty=document.getElementsByName("type")[0];'
-            . 'function asciiSlug(t){var s=(t||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");if(s.length>60)s=s.slice(0,60).replace(/-+$/g,"");return s;}'
-            . 'function setSlug(v){if(!slug)return;slug.value=v;slug.dispatchEvent(new Event("input",{bubbles:true}));}'
-            . 'function slugMsg(t,c){if(!sm)return;sm.textContent=t;sm.style.color=c||"#64748b";}'
-            . 'if(title)title.addEventListener("blur",function(){if(slug&&!slug.value){var s=asciiSlug(title.value);if(s)setSlug(s);}});'
-            . 'if(sr)sr.addEventListener("click",function(){'
-            . '  if(!title||!slug)return;slugMsg("");'
-            . '  var s=asciiSlug(title.value);'
-            . '  if(s){setSlug(s);slugMsg("✓ 已按标题生成（规则）","#16a34a");return;}'
-            . '  var t=(title.value||"").trim();'
-            . '  if(!t){slugMsg("请先填写标题","#dc2626");return;}'
-            . '  sr.disabled=true;sr.textContent="⏳";slugMsg("正在按标题生成英文 slug…");'
-            . '  var fd=new FormData();fd.append("title",t);fd.append("slug",slug.value||"");fd.append("type",(ty&&ty.value)||"");'
-            . '  fetch("index.php?ai_slug=1",{method:"POST",body:fd,credentials:"same-origin"})'
-            . '    .then(function(r){return r.json();})'
-            . '    .then(function(j){sr.disabled=false;sr.textContent="🔄";'
-            . '      if(j&&j.ok&&j.data&&j.data.slug){setSlug(j.data.slug);slugMsg("✓ 已按标题生成（"+(j.via==="ai"?"AI":"规则")+"）","#16a34a");}'
-            . '      else{slugMsg((j&&j.error)||"生成失败，请手动填写","#dc2626");}})'
-            . '    .catch(function(){sr.disabled=false;sr.textContent="🔄";slugMsg("请求失败，请手动填写","#dc2626");});'
-            . '});'
-            // 实时预览（搜索结果 / llms.txt / AI 读取）
-            . 'var pv=document.getElementById("seo-preview");'
-            . 'function refreshPreview(){if(!pv)return;'
-            . '  var t=(title&&title.value)||"页面标题",d=(document.getElementById("et-summary")||{}).value||"";'
-            . '  pv.querySelector("[data-pv-title]").textContent=t.length>60?t.slice(0,60)+"…":t;'
-            . '  pv.querySelector("[data-pv-desc]").textContent=d?d:"（页面描述留空时自动继承站点描述）";'
-            . '  pv.querySelector("[data-pv-url]").textContent="/"+(slug&&slug.value?slug.value:"page")+"";}'
-            . '["et-title","et-summary","et-slug"].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener("input",refreshPreview);});'
-            . 'refreshPreview();'
-            . '})();</script>';
-        // ===== 发布前检查 · 规则下发（检测正则与正文规范全部来自 rules.json，前端只消费）=====
-        echo '<script>window.__miniBodyRules=' . json_encode([
-            'format'   => (string) \Mini\Rules::get('content.body_format', 'html'),
-            'patterns' => array_values(array_filter((array) \Mini\Rules::get('content.forbidden_patterns', []))),
-            'rules'    => array_values(array_filter((array) \Mini\Rules::get('content.rules', []))),
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
-        // 广告法合规规则下发：词表/正则/细则来自 rules.json 的 compliance 段
-        echo '<script>window.__miniAdRules=' . json_encode([
-            'enabled'  => (bool) \Mini\Rules::get('compliance.enabled', true),
-            'law'      => (string) \Mini\Rules::get('compliance.law', '中华人民共和国广告法'),
-            'words'    => array_values(array_filter((array) \Mini\Rules::get('compliance.forbidden_words', []))),
-            'patterns' => array_values(array_filter((array) \Mini\Rules::get('compliance.forbidden_patterns', []))),
-            'allowed'  => array_values(array_filter((array) \Mini\Rules::get('compliance.allowed_contexts', []))),
-            'rules'    => \Mini\Rules::complianceRules(),
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
-        // ===== v2.1 P1 · AI 助手 / 图片Alt / 内容模板 / 发布前检查 =====
-        // nowdoc 原样输出 JS，避免转义
-        echo <<<'P1JS'
+              + `<button type="button" class="bg-emerald-600 text-white text-xs px-2 py-1 rounded">↓ 下载到图库</button>`;' . 'd.querySelector("button").addEventListener("click",function(){var btn=this;btn.disabled=true;btn.textContent="下载中…";' . 'post({do:"unsplash_download",id:p.id,raw:p.raw,alt:p.alt,author:p.author,author_url:p.author_url,keyword:kw})' . '.then(function(dr){btn.disabled=false;btn.textContent="↓ 下载到图库";' . 'if(!dr.ok){msg.textContent="下载失败："+(dr.error||"未知错误");return;}' . 'items.push(dr.item);sync();render();msg.textContent="已加入本文图库，记得点击保存";})' . '.catch(function(){btn.disabled=false;btn.textContent="↓ 下载到图库";msg.textContent="下载失败，请稍后重试";});});' . 'box.appendChild(d);});}).catch(function(){msg.textContent="搜索失败，请稍后重试";});});}' . 'window.__miniGallery={get:function(){return items;},set:function(a){items=a;sync();render();}};' . 'render();' . '})();</script>';
+// ===== P1：三标签切换 + slug 自动生成 + 实时预览 =====
+echo '<script>(function(){' . 'var btns=document.querySelectorAll("[data-etab-btn]"),panes=document.querySelectorAll("[data-etab]");' . 'if(!btns.length)return;' . 'function activate(name){' . '  btns.forEach(function(b){var on=b.getAttribute("data-etab-btn")===name;' . '    b.className=on?b.className.replace(/bg-slate-100 text-slate-700 hover:bg-slate-200/,"bg-blue-600 text-white hover:bg-blue-700"):b.className.replace(/bg-blue-600 text-white hover:bg-blue-700/,"bg-slate-100 text-slate-700 hover:bg-slate-200");});' . '  panes.forEach(function(p){p.style.display=p.getAttribute("data-etab")===name?"":"none";});' . '  if(window.__miniUE&&window.__miniUE.resize){try{window.__miniUE.resize();}catch(e){}}' . '}' . 'btns.forEach(function(b){b.addEventListener("click",function(){activate(b.getAttribute("data-etab-btn"));});});' . 'activate("basic");' . 'var title=document.getElementById("et-title"),slug=document.getElementById("et-slug"),sr=document.getElementById("et-slug-reset"),sm=document.getElementById("et-slug-msg"),ty=document.getElementsByName("type")[0];' . 'function asciiSlug(t){var s=(t||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");if(s.length>60)s=s.slice(0,60).replace(/-+$/g,"");return s;}' . 'function setSlug(v){if(!slug)return;slug.value=v;slug.dispatchEvent(new Event("input",{bubbles:true}));}' . 'function slugMsg(t,c){if(!sm)return;sm.textContent=t;sm.style.color=c||"#64748b";}' . 'if(title)title.addEventListener("blur",function(){if(slug&&!slug.value){var s=asciiSlug(title.value);if(s)setSlug(s);}});' . 'if(sr)sr.addEventListener("click",function(){' . '  if(!title||!slug)return;slugMsg("");' . '  var s=asciiSlug(title.value);' . '  if(s){setSlug(s);slugMsg("✓ 已按标题生成（规则）","#16a34a");return;}' . '  var t=(title.value||"").trim();' . '  if(!t){slugMsg("请先填写标题","#dc2626");return;}' . '  sr.disabled=true;sr.textContent="⏳";slugMsg("正在按标题生成英文 slug…");' . '  var fd=new FormData();fd.append("title",t);fd.append("slug",slug.value||"");fd.append("type",(ty&&ty.value)||"");' . '  fetch("index.php?ai_slug=1",{method:"POST",body:fd,credentials:"same-origin"})' . '    .then(function(r){return r.json();})' . '    .then(function(j){sr.disabled=false;sr.textContent="🔄";' . '      if(j&&j.ok&&j.data&&j.data.slug){setSlug(j.data.slug);slugMsg("✓ 已按标题生成（"+(j.via==="ai"?"AI":"规则")+"）","#16a34a");}' . '      else{slugMsg((j&&j.error)||"生成失败，请手动填写","#dc2626");}})' . '    .catch(function(){sr.disabled=false;sr.textContent="🔄";slugMsg("请求失败，请手动填写","#dc2626");});' . '});' . 'var pv=document.getElementById("seo-preview");' . 'function refreshPreview(){if(!pv)return;' . '  var t=(title&&title.value)||"页面标题",d=(document.getElementById("et-summary")||{}).value||"";' . '  pv.querySelector("[data-pv-title]").textContent=t.length>60?t.slice(0,60)+"…":t;' . '  pv.querySelector("[data-pv-desc]").textContent=d?d:"（页面描述留空时自动继承站点描述）";' . '  pv.querySelector("[data-pv-url]").textContent="/"+(slug&&slug.value?slug.value:"page")+"";}' . '["et-title","et-summary","et-slug"].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener("input",refreshPreview);});' . 'refreshPreview();' . '})();</script>';
+// ===== 发布前检查 · 规则下发（检测正则与正文规范全部来自 rules.json，前端只消费）=====
+echo '<script>window.__miniBodyRules=' . json_encode(['format' => (string) \Mini\Rules::get('content.body_format', 'html'), 'patterns' => array_values(array_filter((array) \Mini\Rules::get('content.forbidden_patterns', []))), 'rules' => array_values(array_filter((array) \Mini\Rules::get('content.rules', [])))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
+// 广告法合规规则下发：词表/正则/细则来自 rules.json 的 compliance 段
+echo '<script>window.__miniAdRules=' . json_encode(['enabled' => (bool) \Mini\Rules::get('compliance.enabled', true), 'law' => (string) \Mini\Rules::get('compliance.law', '中华人民共和国广告法'), 'words' => array_values(array_filter((array) \Mini\Rules::get('compliance.forbidden_words', []))), 'patterns' => array_values(array_filter((array) \Mini\Rules::get('compliance.forbidden_patterns', []))), 'allowed' => array_values(array_filter((array) \Mini\Rules::get('compliance.allowed_contexts', []))), 'rules' => \Mini\Rules::complianceRules()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
+// ===== v2.1 P1 · AI 助手 / 图片Alt / 内容模板 / 发布前检查 =====
+// nowdoc 原样输出 JS，避免转义
+echo <<<'P1JS'
 <script>
 (function(){
 "use strict";
@@ -870,10 +634,10 @@ form.addEventListener("submit",function(ev){
 })();
 </script>
 P1JS;
-        // ===== 标签字段 Tom Select：本地 vendor，提交值仍为逗号串，保存逻辑零改动 =====
-        echo '<script src="assets/vendor/tom-select/tom-select.complete.min.js?v=2.3.1"></script>';
-        echo '<script>window.__miniTagOptions=' . json_encode($tagSuggestions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
-        echo <<<'TAGSJS'
+// ===== 标签字段 Tom Select：本地 vendor，提交值仍为逗号串，保存逻辑零改动 =====
+echo '<script src="assets/vendor/tom-select/tom-select.complete.min.js?v=2.3.1"></script>';
+echo '<script>window.__miniTagOptions=' . json_encode($tagSuggestions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
+echo <<<'TAGSJS'
 <script>
 (function(){
   var el=document.getElementById("et-tags");
@@ -911,4 +675,4 @@ P1JS;
 })();
 </script>
 TAGSJS;
-        footerHtml();
+footerHtml();

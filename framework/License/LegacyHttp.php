@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini\License;
 
@@ -20,27 +19,11 @@ final class LegacyHttp
      *
      * @return array{body:string,http:int,error:string}
      */
-    public static function post(string $url, string $json, string $userAgent): array
+    public static function post($url, $json, $userAgent)
     {
-        $ctx = stream_context_create([
-            'http' => [
-                'method' => 'POST',
-                'header' => "Content-Type: application/json; charset=utf-8\r\n"
-                          . "Accept: application/json\r\n"
-                          . 'User-Agent: ' . $userAgent . "\r\n",
-                'content' => $json,
-                'timeout' => 20,
-                'ignore_errors' => true,
-            ],
-            'ssl' => [
-                'verify_peer' => true,
-                'verify_peer_name' => true,
-                'allow_self_signed' => false,
-            ],
-        ]);
+        $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/json; charset=utf-8\r\n" . "Accept: application/json\r\n" . 'User-Agent: ' . $userAgent . "\r\n", 'content' => $json, 'timeout' => 20, 'ignore_errors' => true], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]]);
         $raw = @file_get_contents($url, false, $ctx);
         $body = is_string($raw) ? $raw : '';
-
         $http = 0;
         if (isset($http_response_header) && is_array($http_response_header)) {
             foreach ($http_response_header as $line) {
@@ -49,11 +32,6 @@ final class LegacyHttp
                 }
             }
         }
-
-        return [
-            'body' => $body,
-            'http' => $http,
-            'error' => $body === '' ? '网络请求失败' : '',
-        ];
+        return ['body' => $body, 'http' => $http, 'error' => $body === '' ? '网络请求失败' : ''];
     }
 }

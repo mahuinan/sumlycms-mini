@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -26,42 +25,31 @@ namespace Mini;
 final class MediaOptimizer
 {
     /** 允许处理的图片扩展名 */
-    public const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
-
+    const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
     /** media 目录在站点路径中的固定前缀（用于识别站内图片并定位 WebP 副本） */
-    private const MEDIA_PREFIX = '/storage/media/';
-
+    const MEDIA_PREFIX = '/storage/media/';
     /** slug 主干最大长度（不含随机后缀） */
-    private const SLUG_MAX = 60;
-
+    const SLUG_MAX = 60;
     /** 随机后缀长度 */
-    private const SUFFIX_LEN = 6;
-
+    const SUFFIX_LEN = 6;
     /** WebP 质量 */
-    private const WEBP_QUALITY = 85;
-
+    const WEBP_QUALITY = 85;
     /** 进程内 WebP 存在性缓存，避免同一请求重复 stat */
-    private static array $webpCache = [];
-
+    private static $webpCache = [];
     /** 进程内站点配置缓存（供 picture() 独立使用） */
-    private static ?array $siteCache = null;
-
+    private static $siteCache = null;
     // ---------- 开关 ----------
-
     /** 文件名清理 + Alt 自动填充 */
-    public static function optimizeEnabled(array $site): bool
+    public static function optimizeEnabled($site)
     {
-        return (bool) ($site['flags']['optimize_images'] ?? true);
+        return (bool) (isset($site['flags']['optimize_images']) ? $site['flags']['optimize_images'] : true);
     }
-
     /** 生成 WebP 副本 */
-    public static function webpEnabled(array $site): bool
+    public static function webpEnabled($site)
     {
-        return (bool) ($site['flags']['generate_webp'] ?? true);
+        return (bool) (isset($site['flags']['generate_webp']) ? $site['flags']['generate_webp'] : true);
     }
-
     // ---------- 文件名清理 ----------
-
     /**
      * 文件名清理：设备照片 (3).jpg → shebei-zhaopian-3-a7x2q9
      *
@@ -71,13 +59,13 @@ final class MediaOptimizer
      *   2. 其余字符统一小写，非字母数字的连续串折叠为一个连字符
      *   3. 末尾追加 6 位短随机后缀，避免同名覆盖
      */
-    public static function slugify(string $originalName): string
+    public static function slugify($originalName)
     {
         $name = basename(str_replace('\\', '/', $originalName));
         $stem = pathinfo($name, PATHINFO_FILENAME);
         $stem = self::toPinyin($stem);
         $stem = mb_strtolower($stem, 'UTF-8');
-        $stem = (string) (preg_replace('/[^a-z0-9]+/', '-', $stem) ?? '');
+        $stem = (string) (($__cg56_1 = preg_replace('/[^a-z0-9]+/', '-', $stem)) !== null ? $__cg56_1 : '');
         $stem = trim($stem, '-');
         if ($stem === '') {
             $stem = 'image';
@@ -87,12 +75,11 @@ final class MediaOptimizer
         }
         return $stem . '-' . self::shortSuffix();
     }
-
     /**
      * 汉字 → 拼音：ICU 中文分词 + Han-Latin 转换。
      * intl 不可用时原样返回（后续清洗会把汉字整体降级为连字符，仍可正常出 URL）。
      */
-    private static function toPinyin(string $s): string
+    private static function toPinyin($s)
     {
         if ($s === '' || !preg_match('/\p{Han}/u', $s)) {
             return $s;
@@ -107,19 +94,18 @@ final class MediaOptimizer
         }
         return implode('-', $out);
     }
-
     /**
      * ICU 中文分词：把字符串切成词。
      * ICU 不可用时退化为按单字切分 —— 结果不完美但绝不报错。
      */
-    private static function segmentHan(string $s): array
+    private static function segmentHan($s)
     {
         if (!class_exists('IntlBreakIterator')) {
-            return preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ?: [$s];
+            return preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ? preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) : [$s];
         }
         $it = \IntlBreakIterator::createWordInstance('zh_CN');
         if ($it === null) {
-            return preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ?: [$s];
+            return preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ? preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) : [$s];
         }
         $it->setText($s);
         $parts = [];
@@ -128,11 +114,10 @@ final class MediaOptimizer
                 $parts[] = $part;
             }
         }
-        return $parts ?: [$s];
+        return $parts ? $parts : [$s];
     }
-
     /** 汉字串 → 拉丁转写（Han-Latin），去掉音节间空格 */
-    private static function hanToLatin(string $han): string
+    private static function hanToLatin($han)
     {
         if (!class_exists('Transliterator')) {
             return $han;
@@ -145,11 +130,10 @@ final class MediaOptimizer
         if ($out === false || $out === '') {
             return $han;
         }
-        return (string) (preg_replace('/\s+/u', '', $out) ?? $out);
+        return (string) (($__cg56_2 = preg_replace('/\s+/u', '', $out)) !== null ? $__cg56_2 : $out);
     }
-
     /** 去掉声调符号：shè → she */
-    private static function stripTones(string $s): string
+    private static function stripTones($s)
     {
         if (!class_exists('Normalizer')) {
             return $s;
@@ -158,18 +142,17 @@ final class MediaOptimizer
         if ($d === false) {
             return $s;
         }
-        $d = (string) (preg_replace('/\p{Mn}/u', '', $d) ?? $d);
+        $d = (string) (($__cg56_3 = preg_replace('/\p{Mn}/u', '', $d)) !== null ? $__cg56_3 : $d);
         $c = \Normalizer::normalize($d, \Normalizer::FORM_C);
         return $c === false ? $d : $c;
     }
-
     /** 6 位短随机后缀（a-z0-9），用于同名防冲突 */
-    private static function shortSuffix(): string
+    private static function shortSuffix()
     {
         $alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
         try {
             $bytes = random_bytes(self::SUFFIX_LEN);
-        } catch (\Throwable $e) {
+        } catch (\Exception $e) {
             $bytes = (string) substr(md5((string) microtime(true)), 0, self::SUFFIX_LEN);
         }
         $out = '';
@@ -178,9 +161,7 @@ final class MediaOptimizer
         }
         return $out;
     }
-
     // ---------- 上传即处理 ----------
-
     /**
      * 上传即处理：写原图 + 生成 WebP 副本，返回可直接使用的文件信息。
      *
@@ -191,7 +172,7 @@ final class MediaOptimizer
      *
      * @return array{rel:string,webpRel:?string,name:string,stem:string,alt:string}
      */
-    public static function optimize(string $originalName, string $binary, array $site, string $altHint = ''): array
+    public static function optimize($originalName, $binary, $site, $altHint = '')
     {
         $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         if ($ext === 'jpeg') {
@@ -201,22 +182,16 @@ final class MediaOptimizer
             $ext = 'jpg';
         }
         $dir = date('Ym');
-
         // 开关关闭 → 完全退回旧版行为：随机文件名、不生成 WebP
         if (!self::optimizeEnabled($site)) {
             $stem = bin2hex(random_bytes(10));
             $rel = $dir . '/' . $stem . '.' . $ext;
             FileWriter::write('media', $rel, $binary);
-            return [
-                'rel' => $rel, 'webpRel' => null, 'name' => $stem . '.' . $ext,
-                'stem' => $stem, 'alt' => trim($altHint),
-            ];
+            return ['rel' => $rel, 'webpRel' => null, 'name' => $stem . '.' . $ext, 'stem' => $stem, 'alt' => trim($altHint)];
         }
-
         $stem = self::slugify($originalName);
         $rel = $dir . '/' . $stem . '.' . $ext;
         FileWriter::write('media', $rel, $binary);
-
         $webpRel = null;
         if (self::webpEnabled($site) && $ext !== 'webp') {
             $webp = self::toWebp($binary);
@@ -225,20 +200,12 @@ final class MediaOptimizer
                 FileWriter::write('media', $webpRel, $webp);
             }
         }
-
-        return [
-            'rel'     => $rel,
-            'webpRel' => $webpRel,
-            'name'    => $stem . '.' . $ext,
-            'stem'    => $stem,
-            'alt'     => trim($altHint) !== '' ? trim($altHint) : $stem,
-        ];
+        return ['rel' => $rel, 'webpRel' => $webpRel, 'name' => $stem . '.' . $ext, 'stem' => $stem, 'alt' => trim($altHint) !== '' ? trim($altHint) : $stem];
     }
-
     /**
      * GD 生成 WebP（quality 85）。任何异常 → null（静默跳过，不影响原图上传）。
      */
-    private static function toWebp(string $binary): ?string
+    private static function toWebp($binary)
     {
         if (!function_exists('imagecreatefromstring') || !function_exists('imagewebp')) {
             return null;
@@ -261,9 +228,8 @@ final class MediaOptimizer
         }
         return $out;
     }
-
     /** 内存余量判断（memory_limit=-1 时视为充足） */
-    private static function hasMemoryHeadroom(int $need): bool
+    private static function hasMemoryHeadroom($need)
     {
         $limit = (string) ini_get('memory_limit');
         if ($limit === '' || $limit === '-1') {
@@ -271,10 +237,8 @@ final class MediaOptimizer
         }
         $bytes = 0;
         if (preg_match('/^(\d+)([kmg])?$/i', trim($limit), $m)) {
-            $unit = strtolower($m[2] ?? 'b');
-            $factor = $unit === 'g' ? 1024 * 1024 * 1024
-                : ($unit === 'm' ? 1024 * 1024
-                : ($unit === 'k' ? 1024 : 1));
+            $unit = strtolower(isset($m[2]) ? $m[2] : 'b');
+            $factor = $unit === 'g' ? 1024 * 1024 * 1024 : ($unit === 'm' ? 1024 * 1024 : ($unit === 'k' ? 1024 : 1));
             $bytes = (int) $m[1] * $factor;
         }
         if ($bytes <= 0) {
@@ -282,15 +246,13 @@ final class MediaOptimizer
         }
         return memory_get_usage(true) + $need < $bytes;
     }
-
     // ---------- 前台输出增强 ----------
-
     /**
      * 正文 HTML 增强：Alt 自动填充 + <picture> 包裹（WebP 优先、原图兜底）。
      *
      * 只处理 <img> 标签，不改动其他标签与结构；原始 Markdown 文件完全不受影响。
      */
-    public static function enhanceHtml(string $html, string $pageTitle, array $site): string
+    public static function enhanceHtml($html, $pageTitle, $site)
     {
         if ($html === '' || stripos($html, '<img') === false) {
             return $html;
@@ -299,8 +261,7 @@ final class MediaOptimizer
         $webpOn = self::webpEnabled($site);
         $title = trim($pageTitle);
         $idx = 0;
-
-        $out = preg_replace_callback('#<img\b[^>]*>#i', static function (array $m) use (&$idx, $opt, $webpOn, $title): string {
+        $out = preg_replace_callback('#<img\b[^>]*>#i', static function ($m) use (&$idx, $opt, $webpOn, $title) {
             $tag = $m[0];
             $idx++;
             if ($opt) {
@@ -313,26 +274,24 @@ final class MediaOptimizer
                 $src = (string) self::attr($tag, 'src');
                 $webp = $src !== '' ? self::webpUrlFor($src) : null;
                 if ($webp !== null) {
-                    $img = (string) (preg_replace('#\s*/>$#', '>', $tag) ?? $tag);
+                    $img = (string) (($__cg56_4 = preg_replace('#\s*/>$#', '>', $tag)) !== null ? $__cg56_4 : $tag);
                     return '<picture><source type="image/webp" srcset="' . self::esc($webp) . '">' . $img . '</picture>';
                 }
             }
             return $tag;
         }, $html);
-
         return $out === null ? $html : $out;
     }
-
     /**
      * 站内图片的 WebP 副本 URL；副本不存在 / 非站内图片 / 本身即 WebP → 返回 null（静默跳过）。
      */
-    public static function webpUrlFor(string $src): ?string
+    public static function webpUrlFor($src)
     {
         $src = trim($src);
         if ($src === '') {
             return null;
         }
-        $clean = (string) (preg_replace('/[?#].*$/', '', $src) ?? $src);
+        $clean = (string) (($__cg56_5 = preg_replace('/[?#].*$/', '', $src)) !== null ? $__cg56_5 : $src);
         $pos = strpos($clean, self::MEDIA_PREFIX);
         if ($pos === false) {
             return null;
@@ -342,7 +301,8 @@ final class MediaOptimizer
             return null;
         }
         if (strtolower(pathinfo($rel, PATHINFO_EXTENSION)) === 'webp') {
-            return null; // 本身即 WebP，无需再包一层
+            return null;
+            // 本身即 WebP，无需再包一层
         }
         $stem = pathinfo($rel, PATHINFO_FILENAME);
         if ($stem === '') {
@@ -350,7 +310,6 @@ final class MediaOptimizer
         }
         $dir = dirname($rel);
         $webpRel = ($dir === '.' ? '' : $dir . '/') . $stem . '.webp';
-
         if (!array_key_exists($webpRel, self::$webpCache)) {
             self::$webpCache[$webpRel] = is_file(Loader::root() . self::MEDIA_PREFIX . $webpRel);
         }
@@ -359,12 +318,11 @@ final class MediaOptimizer
         }
         return substr($clean, 0, $pos) . self::MEDIA_PREFIX . $webpRel;
     }
-
     /**
      * 输出 <picture>（WebP 优先、原图兜底）；无 WebP 副本时输出单个 <img>。
      * 主题可直接使用，也可通过全局函数 media_picture() 调用。
      */
-    public static function picture(string $src, string $alt = '', string $class = '', array $attrs = []): string
+    public static function picture($src, $alt = '', $class = '', $attrs = [])
     {
         $src = trim($src);
         if ($src === '') {
@@ -378,7 +336,6 @@ final class MediaOptimizer
             $img .= ' ' . self::esc((string) $k) . '="' . self::esc((string) $v) . '"';
         }
         $img .= '>';
-
         if (!self::webpEnabled(self::site())) {
             return $img;
         }
@@ -388,24 +345,21 @@ final class MediaOptimizer
         }
         return '<picture><source type="image/webp" srcset="' . self::esc($webp) . '">' . $img . '</picture>';
     }
-
     // ---------- 内部工具 ----------
-
     /** 站点配置（进程内缓存，供 picture() 独立使用） */
-    private static function site(): array
+    private static function site()
     {
         if (self::$siteCache === null) {
             try {
                 self::$siteCache = (new Config())->get('site');
-            } catch (\Throwable $e) {
+            } catch (\Exception $e) {
                 self::$siteCache = [];
             }
         }
         return self::$siteCache;
     }
-
     /** 读取标签属性值；不存在返回 null */
-    private static function attr(string $tag, string $name): ?string
+    private static function attr($tag, $name)
     {
         $q = preg_quote($name, '#');
         if (preg_match('#\b' . $q . '\s*=\s*"([^"]*)"#i', $tag, $m)) {
@@ -419,19 +373,15 @@ final class MediaOptimizer
         }
         return null;
     }
-
     /** 写入标签属性：存在则替换值，不存在则追加 */
-    private static function setAttr(string $tag, string $name, string $value): string
+    private static function setAttr($tag, $name, $value)
     {
         $q = preg_quote($name, '#');
         $encoded = self::esc($value);
         if (preg_match('#\b' . $q . '\s*=#i', $tag)) {
-            return (string) preg_replace_callback(
-                '#(\b' . $q . '\s*=\s*)("|\')(.*?)\2#is',
-                static fn(array $m): string => $m[1] . $m[2] . $encoded . $m[2],
-                $tag,
-                1
-            );
+            return (string) preg_replace_callback('#(\b' . $q . '\s*=\s*)("|\')(.*?)\2#is', static function ($m) use ($encoded) {
+                return $m[1] . $m[2] . $encoded . $m[2];
+            }, $tag, 1);
         }
         $pos = strrpos($tag, '>');
         if ($pos === false) {
@@ -439,9 +389,8 @@ final class MediaOptimizer
         }
         return substr($tag, 0, $pos) . ' ' . $name . '="' . $encoded . '"' . substr($tag, $pos);
     }
-
     /** HTML 转义 */
-    private static function esc(string $s): string
+    private static function esc($s)
     {
         return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }

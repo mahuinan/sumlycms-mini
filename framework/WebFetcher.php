@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -14,61 +13,39 @@ namespace Mini;
 final class WebFetcher
 {
     /** @var array<string,mixed> 抓取配置 */
-    public array $config = [
-        'max_pages'        => 30,
-        'max_depth'        => 3,
-        'min_delay'        => 1.0,
-        'max_delay'        => 2.0,
-        'max_retries'      => 2,
-        'respect_robots'   => true,
-        'stay_within_host' => true,
-        'timeout_connect'  => 15,
-        'timeout_total'    => 30,
-        'exclude_paths'    => ['/admin/', '/login/', '/wp-admin/', '/cart/', '/checkout/', '/install/'],
-        'exclude_exts'     => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'css', 'js', 'zip', 'rar', 'pdf', 'exe', 'tar.gz', 'xml', 'txt', 'json', 'rss', 'atom', 'ico', 'woff', 'woff2', 'ttf'],
-    ];
-
+    public $config = ['max_pages' => 30, 'max_depth' => 3, 'min_delay' => 1.0, 'max_delay' => 2.0, 'max_retries' => 2, 'respect_robots' => true, 'stay_within_host' => true, 'timeout_connect' => 15, 'timeout_total' => 30, 'exclude_paths' => ['/admin/', '/login/', '/wp-admin/', '/cart/', '/checkout/', '/install/'], 'exclude_exts' => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'css', 'js', 'zip', 'rar', 'pdf', 'exe', 'tar.gz', 'xml', 'txt', 'json', 'rss', 'atom', 'ico', 'woff', 'woff2', 'ttf']];
     /** @var string[] 浏览器 UA 池，每次随机轮换 */
-    private array $userAgents = [
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15',
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0',
-    ];
-
+    private $userAgents = ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0'];
     /** @var array<int,array{url:string,depth:int}> 待抓队列 */
-    public array $queue = [];
+    public $queue = [];
     /** @var array<string,array<string,mixed>> URL => 访问结果/跳过原因 */
-    public array $visited = [];
+    public $visited = [];
     /** @var array<int,array<string,mixed>> 成功结果（含 HTML 原文 content） */
-    public array $results = [];
-    public int $pageCount = 0;
-    public string $baseHost = '';
+    public $results = [];
+    public $pageCount = 0;
+    public $baseHost = '';
     /** @var string[] */
-    public array $robotsDisallow = [];
+    public $robotsDisallow = [];
     /** @var string[] robots.txt 中声明的 sitemap 地址 */
-    public array $robotsSitemaps = [];
+    public $robotsSitemaps = [];
     /** @var array<string,bool> 已尝试的 sitemap 地址，防止 index 递归死循环 */
-    private array $sitemapFetched = [];
+    private $sitemapFetched = [];
     /** @var string 本次实际采用的 sitemap 地址 */
-    public string $sitemapUrl = '';
+    public $sitemapUrl = '';
     /** @var int sitemap 清单中通过过滤的 URL 数 */
-    public int $sitemapUrlsFound = 0;
+    public $sitemapUrlsFound = 0;
     /** @var string 采集方式：crawl（链接发现）/ sitemap（清单采集） */
-    public string $scanMode = 'crawl';
-
+    public $scanMode = 'crawl';
     /** 是否校验 SSL 证书（默认开启；仅抓取失败时可对可信站点显式关闭） */
-    public bool $verifySsl = true;
+    public $verifySsl = true;
     /** 最近一次请求的 Location 响应头（供逐跳重定向安全校验） */
-    private string $lastRedirectLocation = '';
-
+    private $lastRedirectLocation = '';
     /**
      * SSRF 防护：判断 URL 的目标主机是否公网安全。
      * 拦截：非 http/https、非标准端口、IP 字面量私网/环回/链路本地/云元数据地址、
      * 以及解析到私网的域名。DNS 解析失败一律拒绝（fail-closed）。
      */
-    public function isSafeTargetUrl(string $url): bool
+    public function isSafeTargetUrl($url)
     {
         $parts = parse_url($url);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -104,9 +81,8 @@ final class WebFetcher
         }
         return true;
     }
-
     /** 解析主机名所有 A/AAAA 记录；失败返回空数组 */
-    private function resolveHostIps(string $host): array
+    private function resolveHostIps($host)
     {
         $ips = [];
         // gethostbyname 兼容 IPv4 与无 dns_get_record 环境
@@ -118,16 +94,19 @@ final class WebFetcher
             $records = @dns_get_record($host, DNS_A | DNS_AAAA);
             if (is_array($records)) {
                 foreach ($records as $r) {
-                    if (isset($r['ip']) && filter_var($r['ip'], FILTER_VALIDATE_IP)) { $ips[] = $r['ip']; }
-                    if (isset($r['ipv6']) && filter_var($r['ipv6'], FILTER_VALIDATE_IP)) { $ips[] = $r['ipv6']; }
+                    if (isset($r['ip']) && filter_var($r['ip'], FILTER_VALIDATE_IP)) {
+                        $ips[] = $r['ip'];
+                    }
+                    if (isset($r['ipv6']) && filter_var($r['ipv6'], FILTER_VALIDATE_IP)) {
+                        $ips[] = $r['ipv6'];
+                    }
                 }
             }
         }
         return array_values(array_unique($ips));
     }
-
     /** 判断单个 IP 是否为公网地址（排除私网/环回/链路本地/保留/云元数据） */
-    private function isPublicIp(string $ip): bool
+    private function isPublicIp($ip)
     {
         if (!filter_var($ip, FILTER_VALIDATE_IP)) {
             return false;
@@ -139,75 +118,54 @@ final class WebFetcher
         // IPv4 补充：100.64/10(CGNAT)、192.0.0/24、198.18/15、224/4 组播
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
             $n = ip2long($ip);
-            $ranges = [
-                ['100.64.0.0', '100.127.255.255'],
-                ['192.0.0.0', '192.0.0.255'],
-                ['198.18.0.0', '198.19.255.255'],
-                ['224.0.0.0', '239.255.255.255'],
-            ];
-            foreach ($ranges as [$lo, $hi]) {
-                if ($n >= ip2long($lo) && $n <= ip2long($hi)) { return false; }
+            $ranges = [['100.64.0.0', '100.127.255.255'], ['192.0.0.0', '192.0.0.255'], ['198.18.0.0', '198.19.255.255'], ['224.0.0.0', '239.255.255.255']];
+            foreach ($ranges as list($lo, $hi)) {
+                if ($n >= ip2long($lo) && $n <= ip2long($hi)) {
+                    return false;
+                }
             }
         }
         // IPv6 补充：唯一本地 fc00::/7、链路本地 fe80::/10、IPv4 映射 ::ffff:
         $low = strtolower($ip);
-        if (str_starts_with($low, 'fc') || str_starts_with($low, 'fd') || str_starts_with($low, 'fe8')
-            || str_starts_with($low, 'fe9') || str_starts_with($low, 'fea') || str_starts_with($low, 'feb')
-            || str_starts_with($low, '::ffff:')) {
+        if (str_starts_with($low, 'fc') || str_starts_with($low, 'fd') || str_starts_with($low, 'fe8') || str_starts_with($low, 'fe9') || str_starts_with($low, 'fea') || str_starts_with($low, 'feb') || str_starts_with($low, '::ffff:')) {
             return false;
         }
         return true;
     }
-
     /**
      * 统一的安全 curl GET：设置选项 → 执行 → 返回原始响应。
      * SSL 校验默认开启；调用前由调用方先过 isSafeTargetUrl。
      * @return array{0:string,1:int,2:string} [body, httpCode, error]
      */
-    private function safeCurl(string $url, array $opts): array
+    private function safeCurl($url, $opts)
     {
         $ch = curl_init($url);
         if ($ch === false) {
             return ['', 0, '无法初始化请求'];
         }
         $this->lastRedirectLocation = '';
-        $base = [
-            CURLOPT_RETURNTRANSFER     => true,
-            CURLOPT_HEADER             => false,
-            CURLOPT_CONNECTTIMEOUT     => (int) $this->config['timeout_connect'],
-            CURLOPT_TIMEOUT            => (int) $this->config['timeout_total'],
-            CURLOPT_ENCODING           => 'gzip, deflate',
-            CURLOPT_SSL_VERIFYPEER     => $this->verifySsl,
-            CURLOPT_SSL_VERIFYHOST     => $this->verifySsl ? 2 : 0,
-            CURLOPT_HEADERFUNCTION     => function ($ch2, string $line): int {
-                if (stripos($line, 'Location:') === 0) {
-                    $this->lastRedirectLocation = trim(substr($line, 9));
-                }
-                return strlen($line);
-            },
-        ];
+        $base = [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => false, CURLOPT_CONNECTTIMEOUT => (int) $this->config['timeout_connect'], CURLOPT_TIMEOUT => (int) $this->config['timeout_total'], CURLOPT_ENCODING => 'gzip, deflate', CURLOPT_SSL_VERIFYPEER => $this->verifySsl, CURLOPT_SSL_VERIFYHOST => $this->verifySsl ? 2 : 0, CURLOPT_HEADERFUNCTION => function ($ch2, $line) {
+            if (stripos($line, 'Location:') === 0) {
+                $this->lastRedirectLocation = trim(substr($line, 9));
+            }
+            return strlen($line);
+        }];
         curl_setopt_array($ch, $base + $opts);
         $raw = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = (string) curl_error($ch);
         return [is_string($raw) ? $raw : '', $code, $error];
     }
-
     /** 速度档位：normal(1-2s) / slow(2.5-4s) / slower(4-6s) */
-    public function setSpeedMode(string $mode = 'normal'): void
+    public function setSpeedMode($mode = 'normal')
     {
-        $modes = [
-            'normal' => ['min' => 1.0, 'max' => 2.0],
-            'slow'   => ['min' => 2.5, 'max' => 4.0],
-            'slower' => ['min' => 4.0, 'max' => 6.0],
-        ];
-        $s = $modes[$mode] ?? $modes['normal'];
+        $modes = ['normal' => ['min' => 1.0, 'max' => 2.0], 'slow' => ['min' => 2.5, 'max' => 4.0], 'slower' => ['min' => 4.0, 'max' => 6.0]];
+        $s = isset($modes[$mode]) ? $modes[$mode] : $modes['normal'];
         $this->config['min_delay'] = $s['min'];
         $this->config['max_delay'] = $s['max'];
     }
-
     /** 初始化起始 URL；返回 false 表示 URL 非法 */
-    public function init(string $startUrl): bool
+    public function init($startUrl)
     {
         $url = $this->normalizeUrl($startUrl);
         if ($url === null) {
@@ -228,18 +186,16 @@ final class WebFetcher
         }
         return true;
     }
-
     /**
      * 执行完整抓取流程，返回统一报告。
      * $discoverLinks=false 时只抓队列中的 URL（sitemap 清单模式），不再从 HTML 里发现新链接。
      */
-    public function run(bool $discoverLinks = true): array
+    public function run($discoverLinks = true)
     {
         while (!empty($this->queue) && $this->pageCount < (int) $this->config['max_pages']) {
             $item = array_shift($this->queue);
-            $url  = (string) $item['url'];
+            $url = (string) $item['url'];
             $depth = (int) $item['depth'];
-
             if (isset($this->visited[$url])) {
                 continue;
             }
@@ -251,10 +207,8 @@ final class WebFetcher
                 $this->visited[$url] = ['url' => $url, 'skipped' => 'excluded_path'];
                 continue;
             }
-
             $result = $this->fetchPage($url);
             $this->visited[$url] = $result;
-
             if (!empty($result['success'])) {
                 $this->results[] = $result;
                 $this->pageCount++;
@@ -266,46 +220,24 @@ final class WebFetcher
                     }
                 }
             }
-
             if ($this->pageCount < (int) $this->config['max_pages'] && !empty($this->queue)) {
                 $this->randomDelay();
             }
         }
         return $this->generateReport();
     }
-
     /** 单页抓取：UA 伪装 + 完整请求头 + 退避重试（含 SSRF 校验 + SSL 校验） */
-    private function fetchPage(string $url): array
+    private function fetchPage($url)
     {
         // SSRF 拦截：禁止抓取内网/本地/非标准端口地址
         if (!$this->isSafeTargetUrl($url)) {
-            return ['url' => $url, 'success' => false, 'code' => 0,
-                'error' => '安全拦截：目标地址非公网或不受支持', 'fallback' => '出于安全考虑，已阻止抓取内网/本地地址'];
+            return ['url' => $url, 'success' => false, 'code' => 0, 'error' => '安全拦截：目标地址非公网或不受支持', 'fallback' => '出于安全考虑，已阻止抓取内网/本地地址'];
         }
         $ua = $this->userAgents[array_rand($this->userAgents)];
         $baseUrl = $this->getBaseUrl($url);
         $cookieFile = tempnam(sys_get_temp_dir(), 'wfc_');
         // 重定向跟随关闭：由调用方逐跳校验，防止跳转到内网（SSRF 二次绕过）
-        $opts = [
-            CURLOPT_USERAGENT          => $ua,
-            CURLOPT_HTTPHEADER         => [
-                'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-                'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8',
-                'Accept-Encoding: gzip, deflate',
-                'Referer: ' . $baseUrl,
-                'DNT: 1',
-                'Connection: keep-alive',
-                'Upgrade-Insecure-Requests: 1',
-                'Sec-Fetch-Dest: document',
-                'Sec-Fetch-Mode: navigate',
-                'Sec-Fetch-Site: same-origin',
-                'Cache-Control: max-age=0',
-            ],
-            CURLOPT_FOLLOWLOCATION     => false,
-            CURLOPT_COOKIEJAR          => $cookieFile,
-            CURLOPT_COOKIEFILE         => '',
-        ];
-
+        $opts = [CURLOPT_USERAGENT => $ua, CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8', 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8', 'Accept-Encoding: gzip, deflate', 'Referer: ' . $baseUrl, 'DNT: 1', 'Connection: keep-alive', 'Upgrade-Insecure-Requests: 1', 'Sec-Fetch-Dest: document', 'Sec-Fetch-Mode: navigate', 'Sec-Fetch-Site: same-origin', 'Cache-Control: max-age=0'], CURLOPT_FOLLOWLOCATION => false, CURLOPT_COOKIEJAR => $cookieFile, CURLOPT_COOKIEFILE => ''];
         $attempt = 0;
         $response = '';
         $httpCode = 0;
@@ -313,7 +245,7 @@ final class WebFetcher
         $current = $url;
         $redirects = 0;
         do {
-            [$response, $httpCode, $error] = $this->safeCurl($current, $opts);
+            list($response, $httpCode, $error) = $this->safeCurl($current, $opts);
             if ($error !== '') {
                 $errorMsg = $error;
                 break;
@@ -349,29 +281,16 @@ final class WebFetcher
             $errorMsg = 'HTTP ' . $httpCode;
             break;
         } while ($attempt <= (int) $this->config['max_retries']);
-
         if (is_string($cookieFile)) {
             @unlink($cookieFile);
         }
-
         if ($errorMsg !== '' || $httpCode !== 200) {
-            return [
-                'url' => $url, 'success' => false, 'code' => $httpCode,
-                'error' => $errorMsg !== '' ? $errorMsg : '未知错误',
-                'fallback' => $this->fallbackTip($httpCode),
-            ];
+            return ['url' => $url, 'success' => false, 'code' => $httpCode, 'error' => $errorMsg !== '' ? $errorMsg : '未知错误', 'fallback' => $this->fallbackTip($httpCode)];
         }
-        return [
-            'url' => $url, 'success' => true, 'code' => 200,
-            'title' => $this->extractTitle($response),
-            'content' => $response,
-            'size' => strlen($response),
-            'time' => date('Y-m-d H:i:s'),
-        ];
+        return ['url' => $url, 'success' => true, 'code' => 200, 'title' => $this->extractTitle($response), 'content' => $response, 'size' => strlen($response), 'time' => date('Y-m-d H:i:s')];
     }
-
     /** 从 HTML 提取链接：过滤 / 去重 / 转绝对 URL / 同域 + 排除路径 + 排除静态文件 */
-    private function extractLinks(string $html, string $sourceUrl): array
+    private function extractLinks($html, $sourceUrl)
     {
         $baseUrl = $this->getBaseUrl($sourceUrl);
         $currentHost = parse_url($sourceUrl, PHP_URL_HOST);
@@ -403,9 +322,8 @@ final class WebFetcher
         }
         return array_values($links);
     }
-
     /** 读取并解析 robots.txt 的 Disallow 规则 */
-    private function loadRobotsTxt(string $startUrl): void
+    private function loadRobotsTxt($startUrl)
     {
         $parts = parse_url($startUrl);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -415,15 +333,14 @@ final class WebFetcher
         if (!$this->isSafeTargetUrl($robotsUrl)) {
             return;
         }
-        [$content, $httpCode] = $this->safeCurl($robotsUrl, [CURLOPT_TIMEOUT => 10]);
+        list($content, $httpCode) = $this->safeCurl($robotsUrl, [CURLOPT_TIMEOUT => 10]);
         if ($httpCode === 200 && is_string($content) && $content !== '') {
             preg_match_all('/^Disallow:\s*(\S*)$/im', $content, $m);
-            $this->robotsDisallow = array_values(array_filter($m[1] ?? []));
+            $this->robotsDisallow = array_values(array_filter(isset($m[1]) ? $m[1] : []));
             preg_match_all('/^Sitemap:\s*(\S+)$/im', $content, $sm);
-            $this->robotsSitemaps = array_values(array_filter($sm[1] ?? []));
+            $this->robotsSitemaps = array_values(array_filter(isset($sm[1]) ? $sm[1] : []));
         }
     }
-
     /**
      * 从 sitemap 清单采集 URL。
      * 探测顺序：robots.txt 的 Sitemap: 声明 → /sitemap.xml → /sitemap_index.xml → /sitemap-index.xml → /sitemap.xml.gz
@@ -431,19 +348,17 @@ final class WebFetcher
      *
      * @return string[] 通过过滤的页面 URL（已去重、按 max_pages 截断）
      */
-    public function loadSitemapUrls(string $startUrl): array
+    public function loadSitemapUrls($startUrl)
     {
         $parts = parse_url($startUrl);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
             return [];
         }
         $origin = $parts['scheme'] . '://' . $parts['host'];
-
         // respect_robots=false 时 init() 未读 robots；这里仅为"发现 sitemap"轻量读取一次，不改动 robotsDisallow
         if (empty($this->robotsSitemaps)) {
             $this->discoverSitemapFromRobots($startUrl);
         }
-
         $candidates = [];
         foreach ($this->robotsSitemaps as $declared) {
             $abs = $this->urlResolve(trim((string) $declared), $origin . '/');
@@ -454,7 +369,6 @@ final class WebFetcher
         foreach (['/sitemap.xml', '/sitemap_index.xml', '/sitemap-index.xml', '/sitemap.xml.gz'] as $path) {
             $candidates[] = $origin . $path;
         }
-
         $urls = [];
         foreach ($candidates as $candidate) {
             if ($candidate === '' || isset($this->sitemapFetched[$candidate])) {
@@ -472,7 +386,6 @@ final class WebFetcher
                 break;
             }
         }
-
         $urls = array_values(array_unique($urls));
         $limit = max(1, (int) $this->config['max_pages']);
         if (count($urls) > $limit) {
@@ -481,9 +394,8 @@ final class WebFetcher
         $this->sitemapUrlsFound = count($urls);
         return $urls;
     }
-
     /** 把 sitemap URL 批量入队，供 run(false) 逐条抓取 */
-    public function enqueueUrls(array $urls, int $depth = 0): void
+    public function enqueueUrls($urls, $depth = 0)
     {
         foreach ($urls as $url) {
             $url = (string) $url;
@@ -493,9 +405,8 @@ final class WebFetcher
             $this->queue[] = ['url' => $url, 'depth' => $depth];
         }
     }
-
     /** 仅读取 robots.txt 中的 Sitemap 声明，不触碰 robotsDisallow（respect_robots=false 时用） */
-    private function discoverSitemapFromRobots(string $startUrl): void
+    private function discoverSitemapFromRobots($startUrl)
     {
         $parts = parse_url($startUrl);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -505,33 +416,26 @@ final class WebFetcher
         if (!$this->isSafeTargetUrl($robotsUrl)) {
             return;
         }
-        [$content] = $this->safeCurl($robotsUrl, [
-            CURLOPT_TIMEOUT   => 10,
-            CURLOPT_USERAGENT => $this->userAgents[array_rand($this->userAgents)],
-        ]);
+        list($content) = $this->safeCurl($robotsUrl, [CURLOPT_TIMEOUT => 10, CURLOPT_USERAGENT => $this->userAgents[array_rand($this->userAgents)]]);
         if (is_string($content) && $content !== '') {
             preg_match_all('/^Sitemap:\s*(\S+)$/im', $content, $m);
-            $this->robotsSitemaps = array_values(array_filter($m[1] ?? []));
+            $this->robotsSitemaps = array_values(array_filter(isset($m[1]) ? $m[1] : []));
         }
     }
-
     /** 轻量 GET sitemap 原文（独立路径，不进入页面 results，不受 exclude_exts 限制） */
-    private function fetchSitemapBody(string $url): string
+    private function fetchSitemapBody($url)
     {
         if (!$this->isSafeTargetUrl($url)) {
             return '';
         }
-        [$raw, $code] = $this->safeCurl($url, [
-            CURLOPT_USERAGENT => $this->userAgents[array_rand($this->userAgents)],
-        ]);
+        list($raw, $code) = $this->safeCurl($url, [CURLOPT_USERAGENT => $this->userAgents[array_rand($this->userAgents)]]);
         if ($code !== 200 || !is_string($raw) || $raw === '') {
             return '';
         }
         return $this->decodeSitemapBody($raw);
     }
-
     /** 解压 .xml.gz / 传输层未自动解开的 gzip 内容 */
-    private function decodeSitemapBody(string $body): string
+    private function decodeSitemapBody($body)
     {
         if (strlen($body) >= 2 && ord($body[0]) === 0x1f && ord($body[1]) === 0x8b) {
             $decoded = @gzdecode($body);
@@ -541,15 +445,14 @@ final class WebFetcher
         }
         return $body;
     }
-
     /** 解析 sitemap / sitemap index；index 递归（最多 2 层、10 个文件，防环） */
-    private function parseSitemapBody(string $xml, string $sourceUrl, int $depth): array
+    private function parseSitemapBody($xml, $sourceUrl, $depth)
     {
         $urls = [];
-        $xml = ltrim($xml, "\xEF\xBB\xBF \t\r\n");
+        $xml = ltrim($xml, "﻿ \t\r\n");
         // 纯文本 sitemap：每行一个 URL
         if (!str_contains($xml, '<')) {
-            foreach (preg_split('/\r?\n/', $xml) ?: [] as $line) {
+            foreach (preg_split('/\r?\n/', $xml) ? preg_split('/\r?\n/', $xml) : [] as $line) {
                 $line = trim($line);
                 $abs = $line === '' ? null : $this->urlResolve($line, $sourceUrl);
                 if ($abs !== null && $this->isSitemapUrlAllowed($abs)) {
@@ -558,24 +461,21 @@ final class WebFetcher
             }
             return array_values($urls);
         }
-
         $prev = libxml_use_internal_errors(true);
-        $dom  = new \DOMDocument();
-        $ok   = $dom->loadXML($xml);
+        $dom = new \DOMDocument();
+        $ok = $dom->loadXML($xml);
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
         if (!$ok || !$dom->documentElement) {
             return [];
         }
-
         $xp = new \DOMXPath($dom);
-        foreach ($xp->query('//*[local-name()="loc"]') ?: [] as $node) {
+        foreach ($xp->query('//*[local-name()="loc"]') ? $xp->query('//*[local-name()="loc"]') : [] as $node) {
             $loc = trim($node->textContent);
             if ($loc === '') {
                 continue;
             }
-            $parent = ($node->parentNode && isset($node->parentNode->localName))
-                ? strtolower((string) $node->parentNode->localName) : '';
+            $parent = $node->parentNode && isset($node->parentNode->localName) ? strtolower((string) $node->parentNode->localName) : '';
             $abs = $this->urlResolve($loc, $sourceUrl);
             if ($abs === null) {
                 continue;
@@ -599,9 +499,8 @@ final class WebFetcher
         }
         return array_values($urls);
     }
-
     /** sitemap 清单 URL 过滤：同域 + 排除路径 + 静态扩展名（与页面抓取一致） */
-    private function isSitemapUrlAllowed(string $url): bool
+    private function isSitemapUrlAllowed($url)
     {
         $host = parse_url($url, PHP_URL_HOST);
         if (!is_string($host) || $host !== $this->baseHost) {
@@ -613,9 +512,8 @@ final class WebFetcher
         $ext = strtolower((string) pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
         return !in_array($ext, $this->config['exclude_exts'], true);
     }
-
     /** 随机延迟（微秒，避免规格里浮点 mt_rand 的类型缺陷） */
-    private function randomDelay(): void
+    private function randomDelay()
     {
         $min = (int) round((float) $this->config['min_delay'] * 1000000);
         $max = (int) round((float) $this->config['max_delay'] * 1000000);
@@ -624,8 +522,7 @@ final class WebFetcher
         }
         usleep(mt_rand($min, $max));
     }
-
-    private function normalizeUrl(string $url): ?string
+    private function normalizeUrl($url)
     {
         $url = trim($url);
         if (!preg_match('#^https?://#i', $url)) {
@@ -636,8 +533,7 @@ final class WebFetcher
         }
         return $url;
     }
-
-    private function getBaseUrl(string $url): string
+    private function getBaseUrl($url)
     {
         $p = parse_url($url);
         if (!is_array($p) || empty($p['scheme']) || empty($p['host'])) {
@@ -645,8 +541,7 @@ final class WebFetcher
         }
         return $p['scheme'] . '://' . $p['host'];
     }
-
-    private function urlResolve(string $relative, string $base): ?string
+    private function urlResolve($relative, $base)
     {
         $rel = parse_url($relative);
         $baseParts = parse_url($base);
@@ -656,11 +551,11 @@ final class WebFetcher
         if (isset($rel['scheme'])) {
             return $relative;
         }
-        $path = (string) ($rel['path'] ?? '');
+        $path = (string) (isset($rel['path']) ? $rel['path'] : '');
         if (str_starts_with($path, '/')) {
             $newPath = $path;
         } else {
-            $basePath = dirname((string) ($baseParts['path'] ?? '/'));
+            $basePath = dirname((string) (isset($baseParts['path']) ? $baseParts['path'] : '/'));
             $newPath = $basePath === '/' ? '/' . $path : $basePath . '/' . $path;
         }
         $parts = [];
@@ -674,26 +569,20 @@ final class WebFetcher
                 $parts[] = $part;
             }
         }
-        $host = (string) ($baseParts['host'] ?? '');
-        $scheme = (string) ($baseParts['scheme'] ?? 'http');
+        $host = (string) (isset($baseParts['host']) ? $baseParts['host'] : '');
+        $scheme = (string) (isset($baseParts['scheme']) ? $baseParts['scheme'] : 'http');
         if ($host === '') {
             return null;
         }
         return $scheme . '://' . $host . '/' . implode('/', $parts) . (isset($rel['query']) ? '?' . $rel['query'] : '');
     }
-
-    private function isInvalidLink(string $href): bool
+    private function isInvalidLink($href)
     {
-        return $href === ''
-            || str_starts_with($href, '#')
-            || stripos($href, 'javascript:') === 0
-            || stripos($href, 'mailto:') === 0
-            || stripos($href, 'tel:') === 0;
+        return $href === '' || str_starts_with($href, '#') || stripos($href, 'javascript:') === 0 || stripos($href, 'mailto:') === 0 || stripos($href, 'tel:') === 0;
     }
-
-    private function isExcludedPath(string $url): bool
+    private function isExcludedPath($url)
     {
-        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $path = (string) (($__cg56_1 = parse_url($url, PHP_URL_PATH)) !== null ? $__cg56_1 : '');
         foreach ($this->config['exclude_paths'] as $ex) {
             if (str_contains($path, (string) $ex)) {
                 return true;
@@ -701,10 +590,9 @@ final class WebFetcher
         }
         return false;
     }
-
-    private function isRobotsDisallowed(string $url): bool
+    private function isRobotsDisallowed($url)
     {
-        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '/');
+        $path = (string) (($__cg56_2 = parse_url($url, PHP_URL_PATH)) !== null ? $__cg56_2 : '/');
         foreach ($this->robotsDisallow as $dis) {
             if ($dis === '') {
                 continue;
@@ -715,46 +603,28 @@ final class WebFetcher
         }
         return false;
     }
-
-    private function extractTitle(string $html): string
+    private function extractTitle($html)
     {
         if (preg_match('/<title>([^<]*)<\/title>/i', $html, $m)) {
             return trim(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'));
         }
         return '未命名页面';
     }
-
-    private function fallbackTip(int $code): string
+    private function fallbackTip($code)
     {
-        return match ($code) {
-            403 => '被安全防护拦截 → 切换「慢速模式」重试，或直接复制网页内容手动粘贴',
-            429 => '请求频率受限 → 等待几分钟后重试，或调慢访问速度',
-            404 => '页面不存在或链接错误',
-            0   => '无法连接到服务器 → 检查 URL 是否可公网访问',
-            default => 'HTTP ' . $code . ' → 可直接复制网页内容手动录入',
-        };
+        return $code === 403 ? '被安全防护拦截 → 切换「慢速模式」重试，或直接复制网页内容手动粘贴' : ($code === 429 ? '请求频率受限 → 等待几分钟后重试，或调慢访问速度' : ($code === 404 ? '页面不存在或链接错误' : ($code === 0 ? '无法连接到服务器 → 检查 URL 是否可公网访问' : 'HTTP ' . $code . ' → 可直接复制网页内容手动录入')));
     }
-
-    private function generateReport(): array
+    private function generateReport()
     {
-        $success = array_filter($this->results, static fn ($r) => !empty($r['success']));
-        $failed  = array_filter($this->visited, static fn ($v) => isset($v['error']));
-        $skipped = array_filter($this->visited, static fn ($v) => isset($v['skipped']));
-        return [
-            'base_host'   => $this->baseHost,
-            'total_found' => count($this->visited),
-            'success'     => count($success),
-            'failed'      => count($failed),
-            'skipped'     => count($skipped),
-            'max_pages'   => (int) $this->config['max_pages'],
-            'max_depth'   => (int) $this->config['max_depth'],
-            'scan_mode'   => $this->scanMode,
-            'sitemap_url' => $this->sitemapUrl,
-            'sitemap_urls_found' => $this->sitemapUrlsFound,
-            'results'     => array_values($success),
-            'failed_list' => array_values($failed),
-            'skipped_list' => array_values($skipped),
-            'completed'   => true,
-        ];
+        $success = array_filter($this->results, static function ($r) {
+            return !empty($r['success']);
+        });
+        $failed = array_filter($this->visited, static function ($v) {
+            return isset($v['error']);
+        });
+        $skipped = array_filter($this->visited, static function ($v) {
+            return isset($v['skipped']);
+        });
+        return ['base_host' => $this->baseHost, 'total_found' => count($this->visited), 'success' => count($success), 'failed' => count($failed), 'skipped' => count($skipped), 'max_pages' => (int) $this->config['max_pages'], 'max_depth' => (int) $this->config['max_depth'], 'scan_mode' => $this->scanMode, 'sitemap_url' => $this->sitemapUrl, 'sitemap_urls_found' => $this->sitemapUrlsFound, 'results' => array_values($success), 'failed_list' => array_values($failed), 'skipped_list' => array_values($skipped), 'completed' => true];
     }
 }

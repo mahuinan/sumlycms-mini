@@ -1,5 +1,4 @@
 <?php
-declare(strict_types=1);
 
 namespace Mini;
 
@@ -17,36 +16,21 @@ namespace Mini;
 final class Breadcrumb
 {
     /** 类型 → 频道展示名（Router::listView 复用，保持单一真源） */
-    public const TITLES = [
-        'product' => '产品中心',
-        'service' => '服务介绍',
-        'case'    => '客户案例',
-        'article' => '资讯动态',
-    ];
-
+    const TITLES = ['product' => '产品中心', 'service' => '服务介绍', 'case' => '客户案例', 'article' => '资讯动态'];
     /** 类型前缀（URL 单数段）→ 频道列表页路径（URL 复数段） */
-    public const CHANNEL_PATHS = [
-        'product' => 'products',
-        'service' => 'services',
-        'case'    => 'cases',
-        'article' => 'articles',
-    ];
-
+    const CHANNEL_PATHS = ['product' => 'products', 'service' => 'services', 'case' => 'cases', 'article' => 'articles'];
     /** 当前请求的层级（Router 渲染时写入），供 render_breadcrumb() 无参调用 */
-    private static array $current = [];
-
+    private static $current = [];
     /** 写入当前层级 */
-    public static function setCurrent(array $trail): void
+    public static function setCurrent($trail)
     {
         self::$current = $trail;
     }
-
     /** 读取当前层级 */
-    public static function current(): array
+    public static function current()
     {
         return self::$current;
     }
-
     /**
      * 构建层级：路径逐层拆分 → 逐层查真实标题；查不到用路径名兜底。
      *
@@ -54,53 +38,47 @@ final class Breadcrumb
      * @param array  $doc   当前页面文档（含 meta）
      * @param array  $index 内容索引（Cache::index() 结果，含 title/slug/type）
      */
-    public static function build(string $path, array $doc, array $index): array
+    public static function build($path, $doc, $index)
     {
         $path = trim($path, '/');
         $trail = [['name' => '首页', 'path' => '']];
         if ($path === '') {
             return $trail;
         }
-
-        $segments = array_values(array_filter(explode('/', $path), static fn($s) => $s !== ''));
+        $segments = array_values(array_filter(explode('/', $path), static function ($s) {
+            return $s !== '';
+        }));
         $last = count($segments) - 1;
         $acc = '';
         foreach ($segments as $i => $seg) {
             $acc = $acc === '' ? $seg : $acc . '/' . $seg;
-
             if ($i < $last) {
                 // 中间层：类型前缀（product/service/case/article）→ 对应频道列表页
-                $channel = self::CHANNEL_PATHS[$seg] ?? null;
+                $channel = array_key_exists($seg, self::CHANNEL_PATHS) && self::CHANNEL_PATHS[$seg] !== null ? self::CHANNEL_PATHS[$seg] : null;
                 if ($channel !== null) {
-                    $trail[] = [
-                        'name' => self::TITLES[$seg] ?? $channel,
-                        'path' => $channel,
-                    ];
+                    $trail[] = ['name' => array_key_exists($seg, self::TITLES) && self::TITLES[$seg] !== null ? self::TITLES[$seg] : $channel, 'path' => $channel];
                 }
                 // page 等无对应频道的前缀：跳过中间层，直接落到末层
                 continue;
             }
-
             // 末层：当前页标题（文档标题 → 内容索引 → 路径名兜底）
-            $name = trim((string) ($doc['meta']['title'] ?? ''));
+            $name = trim((string) (isset($doc['meta']['title']) ? $doc['meta']['title'] : ''));
             if ($name === '') {
-                $name = self::lookupTitle($seg, (string) ($doc['meta']['type'] ?? ''), $index);
+                $name = self::lookupTitle($seg, (string) (isset($doc['meta']['type']) ? $doc['meta']['type'] : ''), $index);
             }
             if ($name === '') {
                 $name = $seg;
             }
             $trail[] = ['name' => $name, 'path' => $acc];
         }
-
         return $trail;
     }
-
     /**
      * BreadcrumbList JSON-LD；层级少于 2 层时静默跳过（首页不声明层级）。
      *
      * @param callable $absUrl  path → 绝对 URL
      */
-    public static function jsonLd(array $trail, callable $absUrl): string
+    public static function jsonLd($trail, $absUrl)
     {
         if (count($trail) < 2) {
             return '';
@@ -108,29 +86,18 @@ final class Breadcrumb
         $items = [];
         $pos = 1;
         foreach ($trail as $t) {
-            $items[] = [
-                '@type'    => 'ListItem',
-                'position' => $pos++,
-                'name'     => (string) $t['name'],
-                'item'     => $absUrl((string) $t['path']),
-            ];
+            $items[] = ['@type' => 'ListItem', 'position' => $pos++, 'name' => (string) $t['name'], 'item' => $absUrl((string) $t['path'])];
         }
-        $json = json_encode([
-            '@context'        => 'https://schema.org',
-            '@type'           => 'BreadcrumbList',
-            'itemListElement' => $items,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-
+        $json = json_encode(['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         return $json === false ? '' : $json;
     }
-
     /**
      * 面包屑 HTML：沿用既有 .breadcrumb 样式与 / 分隔符，末项 aria-current。
      *
      * @param callable $e   HTML 转义
      * @param callable $url path → 站内链接
      */
-    public static function html(array $trail, callable $e, callable $url): string
+    public static function html($trail, $e, $url)
     {
         if (count($trail) < 2) {
             return '';
@@ -149,20 +116,19 @@ final class Breadcrumb
         }
         return $out . '</nav>';
     }
-
     /**
      * 从内容索引回查标题：按 slug + type 匹配，命中即用其 title。
      */
-    private static function lookupTitle(string $slug, string $type, array $index): string
+    private static function lookupTitle($slug, $type, $index)
     {
         foreach ($index as $e) {
-            if ((string) ($e['slug'] ?? '') !== $slug) {
+            if ((string) (isset($e['slug']) ? $e['slug'] : '') !== $slug) {
                 continue;
             }
-            if ($type !== '' && (string) ($e['type'] ?? '') !== $type) {
+            if ($type !== '' && (string) (isset($e['type']) ? $e['type'] : '') !== $type) {
                 continue;
             }
-            $t = trim((string) ($e['title'] ?? ''));
+            $t = trim((string) (isset($e['title']) ? $e['title'] : ''));
             if ($t !== '') {
                 return $t;
             }
