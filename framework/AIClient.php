@@ -2,33 +2,98 @@
 
 namespace Mini;
 
+use Mini\Ai\AiProxy;
+use Mini\Ai\AiQuota;
+use Mini\License\LicenseManager;
 /**
  * AI 统一接口：百炼 / 通义 / OpenAI 兼容端点（api_url 可配），cURL 实现，
  * 失败自动重试 2 次。密钥为空或未启用时 enabled()=false，前台/手动编辑不受影响。
+ *
+ * 站主没配自己的模型 key，但授权里含 AI 代理额度时，调用转到平台通道，
+ * 额度扣在授权上。两条通路的对外接口一致，调用方不用改。
  */
 final class AIClient
 {
+    /** 平台代理用的系统提示词，与本地通道保持一致 */
+    const DEFAULT_SYSTEM = '你是严谨的企业网站文案助手，输出简洁、专业、不夸大。';
     private $cfg;
-    public function __construct($config)
+    private $proxy;
+    public function __construct($config, $proxy = null)
     {
         $this->cfg = $config;
+        $this->proxy = $proxy;
     }
-    public static function fromConfig($config)
+    public static function fromConfig($config, $lm = null)
     {
-        return new self($config->get('ai'));
+        return new self($config->get('ai'), new AiProxy($lm));
     }
+    /** 本地模型通道是否可用：站主自己配了 key 才算，语义不变 */
     public function enabled()
     {
         return !empty($this->cfg['enabled']) && trim((string) (isset($this->cfg['api_key']) ? $this->cfg['api_key'] : '')) !== '' && trim((string) (isset($this->cfg['api_url']) ? $this->cfg['api_url'] : '')) !== '';
     }
-    /** 调用聊天补全，返回文本内容；失败抛异常 */
-    public function generate($prompt)
+    /** AI 是否可用：本地通道或平台代理任一可用 */
+    public function available()
     {
-        if (!$this->enabled()) {
-            throw new \RuntimeException('AI 未启用或未配置密钥');
+        return $this->enabled() || $this->proxyAvailable();
+    }
+    /** 当前走的是不是平台代理 */
+    public function usingProxy()
+    {
+        return !$this->enabled() && $this->proxyAvailable();
+    }
+    /** 平台代理是否可用 */
+    public function proxyAvailable()
+    {
+        return $this->proxy !== null && $this->proxy->available();
+    }
+    /** 最近一次的额度快照（后台展示用） */
+    public function quota()
+    {
+        return AiQuota::load();
+    }
+    /** 购买 token 后主动刷新额度，解除本地熔断 */
+    public function refreshQuota()
+    {
+        if ($this->proxy === null) {
+            return ['ok' => false, 'code' => 'PROXY_UNAVAILABLE', 'message' => '当前没有平台代理通道'];
         }
+        return $this->proxy->refreshQuota();
+    }
+    /**
+     * 调用聊天补全，返回文本内容；失败抛异常
+     */
+    public function generate($prompt, $purpose = '')
+    {
+        if ($this->enabled()) {
+            return $this->generateLocal($prompt);
+        }
+        if ($this->proxyAvailable()) {
+            return $this->generateProxy($prompt, $purpose);
+        }
+        throw new \RuntimeException('AI 未启用或未配置密钥');
+    }
+    /**
+     * 走平台代理通道。
+     */
+    private function generateProxy($prompt, $purpose)
+    {
+        $res = $this->proxy->chat($prompt, self::DEFAULT_SYSTEM, 0, $purpose !== '' ? $purpose : 'site_content');
+        if (!empty($res['quota']['ok'])) {
+            AiQuota::save($res['quota']);
+        }
+        if (empty($res['ok'])) {
+            throw new \RuntimeException((string) (isset($res['message']) ? $res['message'] : 'AI 调用失败'));
+        }
+        return (string) $res['text'];
+    }
+    /**
+     * 走站主自己的模型通道。
+     */
+    private function generateLocal($prompt)
+    {
         $endpoint = rtrim((string) $this->cfg['api_url']);
-        $payload = ['model' => (string) (isset($this->cfg['model']) ? $this->cfg['model'] : ''), 'messages' => [['role' => 'system', 'content' => '你是严谨的企业网站文案助手，输出简洁、专业、不夸大。'], ['role' => 'user', 'content' => $prompt]], 'temperature' => 0.7];
+        $payload = ['model' => (string) (isset($this->cfg['model']) ? $this->cfg['model'] : ''), 'messages' => [['role' => 'system', 'content' => self::DEFAULT_SYSTEM], ['role' => 'user', 'content' => $prompt]], 'temperature' => 0.7];
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($body === false) {
             throw new \RuntimeException('AI 请求编码失败');

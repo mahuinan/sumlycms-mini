@@ -282,6 +282,11 @@ final class LicenseManager
     {
         return $this->storage->installation();
     }
+    /** 当前站点主机名（归一化后），代理通道签名要用 */
+    public function host()
+    {
+        return $this->host;
+    }
     public function pslInfo()
     {
         return $this->normalizer->pslInfo();

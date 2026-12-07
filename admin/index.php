@@ -19,6 +19,7 @@ use Mini\Env;
 use Mini\FileWriter;
 use Mini\GeoAudit;
 use Mini\GeoFaq;
+use Mini\Sync\PromoClient;
 use Mini\Guard;
 use Mini\Knowledge;
 use Mini\InternalLink;
@@ -47,7 +48,11 @@ if (is_dir($__sessDir) && is_writable($__sessDir)) {
 ini_set('session.gc_maxlifetime', (string) SESSION_TTL);
 ini_set('session.cookie_lifetime', (string) SESSION_TTL);
 session_name('mini_admin_sid');
-session_set_cookie_params(['lifetime' => SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+if (PHP_VERSION_ID >= 70300) {
+    session_set_cookie_params(['lifetime' => SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+} else {
+    session_set_cookie_params(SESSION_TTL, '/', '', false, true);
+}
 session_start();
 define('MINI_ADMIN_VIEW_ENTRY', true);
 // ---- 安全守卫：敏感目录/文件禁止 web 访问（PHP 层兜底） ----
@@ -456,8 +461,8 @@ if (isset($_GET['ai_assist'])) {
     Env::header('Content-Type', 'application/json; charset=utf-8');
     try {
         $client = AIClient::fromConfig($config);
-        if (!$client->enabled()) {
-            throw new \RuntimeException('AI 助手未启用，请到「设置 → AI 配置」启用并填写密钥');
+        if (!$client->available()) {
+            throw new \RuntimeException('AI 不可用：本地没配密钥，当前授权也没有平台 AI 额度');
         }
         $co = isset($site['company']) ? $site['company'] : [];
         // 行业提示词偏好：行业画像与 AI 提示词来自 storage/config/ai_industries.json（Rules 统一读取）
@@ -530,8 +535,8 @@ if (isset($_GET['ai_kb_extract'])) {
     Env::header('Content-Type', 'application/json; charset=utf-8');
     try {
         $client = AIClient::fromConfig($config);
-        if (!$client->enabled()) {
-            throw new \RuntimeException('AI 助手未启用，请到「设置 → AI 配置」启用并填写密钥');
+        if (!$client->available()) {
+            throw new \RuntimeException('AI 不可用：本地没配密钥，当前授权也没有平台 AI 额度');
         }
         $file = trim((string) (isset($_POST['file']) ? $_POST['file'] : ''));
         $doc = $file !== '' ? MarkdownFrontmatter::parse(FileWriter::read('content', $file)) : null;
@@ -616,8 +621,8 @@ if (isset($_GET['ai_seo_fix'])) {
     Env::header('Content-Type', 'application/json; charset=utf-8');
     try {
         $client = AIClient::fromConfig($config);
-        if (!$client->enabled()) {
-            throw new \RuntimeException('AI 助手未启用，请到「设置 → AI 配置」启用并填写密钥');
+        if (!$client->available()) {
+            throw new \RuntimeException('AI 不可用：本地没配密钥，当前授权也没有平台 AI 额度');
         }
         $issues = seoLoadIssues();
         if ((int) (isset($issues['total']) ? $issues['total'] : 0) < 1) {
@@ -739,8 +744,8 @@ if (isset($_GET['aihealth_fix'])) {
     Env::header('Content-Type', 'application/json; charset=utf-8');
     try {
         $client = AIClient::fromConfig($config);
-        if (!$client->enabled()) {
-            throw new \RuntimeException('AI 助手未启用，请到「设置 → AI 配置」启用并填写密钥');
+        if (!$client->available()) {
+            throw new \RuntimeException('AI 不可用：本地没配密钥，当前授权也没有平台 AI 额度');
         }
         $report = (new Router($config))->aiHealth();
         // 仅内容一致性段；只处理可用文案修复的三类
@@ -891,8 +896,8 @@ if (isset($_GET['ai_area'])) {
     Env::header('Content-Type', 'application/json; charset=utf-8');
     try {
         $client = AIClient::fromConfig($config);
-        if (!$client->enabled()) {
-            throw new \RuntimeException('AI 助手未启用，请到「设置 → AI 配置」启用并填写密钥');
+        if (!$client->available()) {
+            throw new \RuntimeException('AI 不可用：本地没配密钥，当前授权也没有平台 AI 额度');
         }
         $co = isset($site['company']) ? $site['company'] : [];
         $pTitle = trim((string) (isset($_POST['title']) ? $_POST['title'] : ''));
@@ -944,7 +949,7 @@ if (isset($_GET['ai_alt'])) {
         $alts = [];
         $via = 'rule';
         $client = AIClient::fromConfig($config);
-        if ($client->enabled()) {
+        if ($client->available()) {
             $lines = [];
             foreach ($items as $i => $it) {
                 $cur = is_array($it) ? (string) (isset($it['alt']) ? $it['alt'] : '') : '';
@@ -1006,7 +1011,7 @@ if (isset($_GET['ai_fixbody'])) {
             $html = '';
             $via = 'rule';
             $client = AIClient::fromConfig($config);
-            if ($client->enabled()) {
+            if ($client->available()) {
                 $prompt = "角色：企业官网内容编辑。任务：把下面的页面正文按系统规则规范化为 HTML 片段。\n" . "要求：保留全部原有信息与语义，只修正排版格式；不新增、不删改事实内容；不输出 h1。\n\n" . \Mini\Rules::bodyFormatPrompt() . "\n\n待规范化正文：\n" . mb_substr($body, 0, 12000);
                 $prompt .= \Mini\Rules::globalPrompt();
                 $raw = trim((string) $client->generate($prompt));
@@ -1053,7 +1058,7 @@ if (isset($_GET['ai_adlaw'])) {
             $ns = $summary;
             $nb = $body;
             $client = AIClient::fromConfig($config);
-            if ($client->enabled()) {
+            if ($client->available()) {
                 $prompt = "角色：企业官网内容合规编辑。任务：把标题、摘要、正文改写为符合《广告法》的表述。\n" . "要求：保留全部事实信息与语义，只替换违规或无法证实的表述；正文保持原有 HTML 结构，不新增内容。\n" . \Mini\Rules::compliancePrompt() . "\n【检测到的高风险词】" . implode('、', array_slice($hits, 0, 30)) . "\n" . "\n只输出一个 JSON 对象，不要解释、不要 Markdown 代码块：{\"title\":\"...\",\"summary\":\"...\",\"body\":\"...\"}\n" . "\n【标题】" . mb_substr($title, 0, 200) . "\n【摘要】" . mb_substr($summary, 0, 400) . "\n【正文 HTML】" . mb_substr($body, 0, 12000);
                 $prompt .= \Mini\Rules::globalPrompt();
                 $raw = trim((string) $client->generate($prompt));
@@ -1110,7 +1115,7 @@ if (isset($_GET['ai_slug'])) {
                 $res = ['ok' => true, 'data' => ['slug' => $rule], 'via' => 'rule'];
             } else {
                 $client = AIClient::fromConfig($config);
-                if (!$client->enabled()) {
+                if (!$client->available()) {
                     $res = ['ok' => false, 'error' => \Mini\Rules::slugFallbackMessage()];
                 } else {
                     $raw = trim((string) $client->generate(\Mini\Rules::slugPrompt($title, $type)));
@@ -1208,6 +1213,59 @@ if (Env::requestMethod() === 'POST') {
             $__lm = new LicenseManager();
             $__lr = $__lm->onlineStatus();
             go('index.php?a=license&' . (!empty($__lr['ok']) ? 'ok=license_verified' : 'err=' . urlencode((string) (isset($__lr['code']) ? $__lr['code'] : 'license_bad'))));
+        case 'ai_quota_refresh':
+            $__aiRefresh = AIClient::fromConfig($config);
+            $__qr = method_exists($__aiRefresh, 'refreshQuota') ? $__aiRefresh->refreshQuota() : ['ok' => false, 'message' => '当前版本不支持刷新额度'];
+            if ((isset($_POST['format']) ? $_POST['format'] : '') === 'json') {
+                $__quota = is_array(isset($__qr['quota']) ? $__qr['quota'] : null) ? $__qr['quota'] : [];
+                jsonOut(['ok' => !empty($__qr['ok']), 'message' => (string) (isset($__qr['message']) ? $__qr['message'] : ''), 'quota' => $__quota, 'remaining' => (int) (isset($__quota['remaining']) ? $__quota['remaining'] : 0), 'period' => (string) (isset($__quota['period']) ? $__quota['period'] : ''), 'exhausted' => class_exists('Mini\Ai\AiQuota') ? \Mini\Ai\AiQuota::exhausted($__quota) : false]);
+            }
+            go('index.php?a=settings&tab=ai&' . (!empty($__qr['ok']) ? 'ok=quota_refreshed' : 'err=quota_refresh&msg=' . urlencode((string) (isset($__qr['message']) ? $__qr['message'] : '刷新失败'))));
+        // token 扫码加购：下单 / 查单走平台签名 API，返回 JSON 给弹窗轮询
+        case 'token_order':
+            if (class_exists('Mini\Ai\TokenOrder')) {
+                $__tokOrder = new \Mini\Ai\TokenOrder();
+                jsonOut($__tokOrder->order((string) (isset($_POST['pack']) ? $_POST['pack'] : '')));
+            } else {
+                jsonOut(['ok' => false, 'message' => '当前版本不支持在线加购']);
+            }
+        case 'token_status':
+            if (class_exists('Mini\Ai\TokenOrder')) {
+                $__tokStatus = new \Mini\Ai\TokenOrder();
+                jsonOut($__tokStatus->status((string) (isset($_POST['order_no']) ? $_POST['order_no'] : '')));
+            } else {
+                jsonOut(['ok' => false, 'message' => '当前版本不支持在线加购']);
+            }
+        case 'promo_toggle':
+            $__pc = new PromoClient($config);
+            if (!$__pc->eligible()) {
+                go('index.php?a=promo&err=license_required');
+            }
+            $__pc->saveSettings(['enabled' => !empty($_POST['enabled'])]);
+            go('index.php?a=promo&ok=' . (!empty($_POST['enabled']) ? 'promo_on' : 'promo_off'));
+        case 'promo_push':
+            $__pc = new PromoClient($config);
+            $__ps = $__pc->settings();
+            if (!$__pc->eligible() || empty($__ps['enabled'])) {
+                go('index.php?a=promo&err=promo_disabled');
+            }
+            $__pr = $__pc->push();
+            if (empty($__pr['success'])) {
+                go('index.php?a=promo&err=promo_failed&m=' . urlencode((string) (isset($__pr['code']) ? $__pr['code'] : 'failed')));
+            }
+            $__report = $__pc->report();
+            if (!empty($__report['success'])) {
+                FileWriter::writeJson('temp', 'promo_report.json', $__report);
+            }
+            go('index.php?a=promo&ok=promo_pushed&n=' . (int) (isset($__pr['accepted_pages']) ? $__pr['accepted_pages'] : 0));
+        case 'promo_report':
+            $__pc = new PromoClient($config);
+            $__rr = $__pc->report();
+            if (empty($__rr['success'])) {
+                go('index.php?a=promo&err=promo_failed&m=' . urlencode((string) (isset($__rr['code']) ? $__rr['code'] : 'failed')));
+            }
+            FileWriter::writeJson('temp', 'promo_report.json', $__rr);
+            go('index.php?a=promo&ok=promo_report');
         case 'license_clear_activation':
             (new LicenseManager())->storage()->clearActivation();
             go('index.php?a=license&ok=license_activation_cleared');
@@ -2023,7 +2081,7 @@ if (Env::requestMethod() === 'POST') {
             $flags = manualFlags();
             $d = drafts();
             $client = AIClient::fromConfig($config);
-            if (!$client->enabled()) {
+            if (!$client->available()) {
                 go('index.php?a=ai&err=ai_off');
             }
             $generated = 0;
@@ -2133,7 +2191,7 @@ if (Env::requestMethod() === 'POST') {
             $opts = isset($_POST['geo_opts']) ? $_POST['geo_opts'] : [];
             $opts = is_array($opts) ? array_map('strval', $opts) : [];
             $client = AIClient::fromConfig($config);
-            if (!$client->enabled()) {
+            if (!$client->available()) {
                 go('index.php?a=ai&err=ai_off');
             }
             $draft = ['time' => date('Y-m-d H:i:s'), 'opts' => $opts, 'error' => null, 'data' => null];
@@ -2462,6 +2520,17 @@ function seoLoadIssues()
 {
     $d = json_decode(FileWriter::read('temp', 'seo_issues.json'), true);
     return is_array($d) ? $d : ['issues' => [], 'total' => 0, 'errors' => 0, 'warns' => 0, 'pages' => 0];
+}
+/** 问题文案里的设置入口转为链接 */
+function issueTextWithLinks($text)
+{
+    $text = e($text);
+    $label = '设置 → GEO 基础信息';
+    if (strpos($text, $label) === false) {
+        return $text;
+    }
+    $link = '<a class="text-blue-600 hover:underline" href="index.php?a=settings&amp;tab=geo">' . $label . '</a>';
+    return str_replace($label, $link, $text);
 }
 /** GEO 草稿读写（storage/temp/geo_ai_draft.json） */
 function geoDraft()
@@ -2996,12 +3065,42 @@ function ic()
 {
     return 'w-full rounded-lg border border-slate-300 bg-white text-slate-800 px-3.5 py-2.5 text-sm ' . 'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition';
 }
+/** 顶栏 token 胶囊：没配自己的 Key、但授权含平台通道时才显示；额度耗尽也要显示购买入口 */
+function aiHeaderQuotaHtml()
+{
+    global $config;
+    if (licenseActive() && !licenseUi()->hasFeature('ai_proxy')) {
+        return '';
+    }
+    try {
+        $client = AIClient::fromConfig($config);
+        if ($client->enabled()) {
+            return '';
+        }
+        if (!method_exists($client, 'quota')) {
+            return '';
+        }
+        $q = $client->quota();
+        if (empty($q['ok'])) {
+            return '';
+        }
+        $buy = 'index.php?a=token_buy';
+        $remain = (int) (isset($q['remaining']) ? $q['remaining'] : 0);
+        $exhausted = class_exists('Mini\Ai\AiQuota') ? \Mini\Ai\AiQuota::exhausted($q) : false;
+        $tone = $exhausted ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100';
+        $dot = $exhausted ? '🔴' : '🟢';
+        $text = $exhausted ? 'AI token 已用完' : 'AI token 剩余 ' . number_format($remain);
+        return '<a href="' . e($buy) . '" title="查看额度并加购 AI token">' . '<button type="button" class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ' . $tone . '">' . '<span>' . $dot . '</span><span>' . e($text) . '</span><span>购买</span>' . '</button></a>';
+    } catch (\Exception $e) {
+        return '';
+    }
+}
 function headerHtml($active)
 {
     global $site, $flash, $__updAuto, $__csBadge;
     $__free = !licenseActive();
     // P2：未授权态才展示引导层；已授权零额外输出
-    $nav = ['dashboard' => ['icon' => '◧', 'label' => '控制台'], 'content' => ['icon' => '▤', 'label' => '内容管理'], 'seo' => ['icon' => '🩺', 'label' => 'SEO·GEO'], 'aihealth' => ['icon' => '🧭', 'label' => 'AI 收录体检'], 'geofaq' => ['icon' => '📍', 'label' => '行业GEO问答'], 'ai' => ['icon' => '✦', 'label' => 'AI生成'], 'collect' => ['icon' => '🔍', 'label' => '内容智能采集'], 'migrate' => ['icon' => '⇩', 'label' => '旧站迁移'], 'license' => ['icon' => '🔐', 'label' => '授权管理'], 'update' => ['icon' => '⟳', 'label' => '在线更新'], 'content_sync' => ['icon' => '⇩', 'label' => '内容资产'], 'settings' => ['icon' => '⚙', 'label' => '设置']];
+    $nav = ['dashboard' => ['icon' => '◧', 'label' => '控制台'], 'content' => ['icon' => '▤', 'label' => '内容管理'], 'seo' => ['icon' => '🩺', 'label' => 'SEO·GEO'], 'aihealth' => ['icon' => '🧭', 'label' => 'AI 收录体检'], 'geofaq' => ['icon' => '📍', 'label' => '行业GEO问答'], 'ai' => ['icon' => '✦', 'label' => 'AI生成'], 'token_buy' => ['icon' => '◈', 'label' => 'AI token'], 'collect' => ['icon' => '🔍', 'label' => '内容智能采集'], 'migrate' => ['icon' => '⇩', 'label' => '旧站迁移'], 'license' => ['icon' => '🔐', 'label' => '授权管理'], 'update' => ['icon' => '⟳', 'label' => '在线更新'], 'promo' => ['icon' => '↗', 'label' => '推广平台'], 'content_sync' => ['icon' => '⇩', 'label' => '内容资产'], 'settings' => ['icon' => '⚙', 'label' => '设置']];
     if (!empty($__updAuto['has_update'])) {
         $nav['update']['badge'] = 1;
     }
@@ -3025,7 +3124,7 @@ function headerHtml($active)
         // 顶栏常驻细条：本次登录可关闭（sessionStorage），重新登录/新会话重现
         echo '<div id="mini-free-banner" class="flex items-center gap-3 flex-wrap px-6 py-2.5 max-md:px-4 bg-amber-50 border-b border-amber-200 text-xs text-amber-900">' . '<span class="font-semibold whitespace-nowrap">当前为免费版</span>' . '<span class="flex-1 min-w-[220px]">核心建站与全站 AI 收录永久免费，解锁 AI 生产力与商业权益</span>' . '<a href="' . FeatureGate::BUY_URL . '" target="_blank" rel="noopener"><button type="button" class="' . bc('sm') . '">前往 cms.wang 购买授权码 ↗</button></a>' . '<button type="button" onclick="try{sessionStorage.setItem(\'mini_free_banner\',\'1\')}catch(e){};this.parentNode.style.display=\'none\';" class="text-amber-600 hover:text-amber-900 text-lg leading-none" title="本次登录不再显示">×</button>' . '</div>' . '<script>try{if(sessionStorage.getItem("mini_free_banner")==="1"){var b=document.getElementById("mini-free-banner");if(b){b.style.display="none";}}}catch(e){}</script>';
     }
-    echo '<header class="h-16 shrink-0 bg-white border-b border-slate-200 flex items-center justify-between px-6 max-md:px-4">' . '<h1 class="text-lg font-semibold text-slate-800 m-0">' . e($label) . '</h1>' . '<div class="flex items-center gap-4">' . '<a href="../index.php" target="_blank" class="text-sm text-slate-500 hover:text-blue-600 transition-colors">查看前台 ↗</a>' . '<form method="post" class="m-0"><button class="' . bc('sm-ghost') . '" name="do" value="logout">退出</button></form>' . '</div></header>' . '<main class="' . $mainCls . '"' . $mainCss . '>' . $flash;
+    echo '<header class="h-16 shrink-0 bg-white border-b border-slate-200 flex items-center justify-between px-6 max-md:px-4">' . '<h1 class="text-lg font-semibold text-slate-800 m-0">' . e($label) . '</h1>' . '<div class="flex items-center gap-4">' . aiHeaderQuotaHtml() . '<a href="../index.php" target="_blank" class="text-sm text-slate-500 hover:text-blue-600 transition-colors">查看前台 ↗</a>' . '<form method="post" class="m-0"><button class="' . bc('sm-ghost') . '" name="do" value="logout">退出</button></form>' . '</div></header>' . '<main class="' . $mainCls . '"' . $mainCss . '>' . $flash;
     if ($__free) {
         // (a) L2 硬拦回来后的琥珀色购买引导区块（复用授权页 CHALLENGE_INVALID 的样式）
         if ((string) (isset($_GET['err']) ? $_GET['err'] : '') === 'license_required') {
@@ -3286,7 +3385,7 @@ if (isset($_GET['ok'])) {
     $flash .= '</div></div>';
 }
 if (isset($_GET['err'])) {
-    $emsg = ['slug' => 'slug 已存在', 'bad' => '参数错误', 'exists' => '文件已存在', 'protected' => '系统页面不可删除', 'upload' => '上传失败（仅 jpg/png/webp/gif，≤5MB）', 'pwd' => '当前密码错误', 'pwd2' => '新密码不一致或过短', 'zip' => 'ZipArchive 不可用', 'restore' => '恢复失败', 'ai_off' => 'AI 未启用或未配置密钥', 'accept' => '草稿无效', 'geo' => 'GEO 字段保存失败', 'geo_accept' => 'GEO 建议采纳失败或无有效建议', 'import' => '没有可导入的扫描结果，请先执行扫描', 'rules_bad' => '规则未保存：正则或 JSON 格式有误，请检查后重试', 'confirm' => '为防止误覆盖，请先勾选「我已了解覆盖风险，确认执行」再导入', 'admin_bad' => '管理员操作失败', 'license_confirm' => '请先勾选确认再清除授权', 'license_bad' => '授权操作失败', 'MISSING_LICENSE_KEY' => '请填写授权码', 'NO_PENDING_ACTIVATION' => '没有待确认的激活挑战', 'BAD_LICENSE_SIGNATURE' => '许可证签名校验失败', 'DOMAIN_NOT_COVERED' => '当前域名不在授权覆盖范围内', 'VERIFICATION_FAILED' => '域名所有权验证未通过', 'NETWORK_ERROR' => '无法连接授权中心', 'BAD_RESPONSE_SIGNATURE' => '授权中心响应签名校验失败', 'license_required' => '该功能需商业授权', 'update_license_required' => '在线安装与回滚需商业授权，请先激活授权码', 'update_confirm' => '请先勾选确认再执行', 'update_failed' => '在线更新未完成', 'update_source_bad' => '更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址', 'content_failed' => '内容资产同步未完成', 'content_license_required' => '内容资产下发需商业授权，请先激活授权码', 'content_confirm' => '请先勾选确认再强制覆盖本地内容'];
+    $emsg = ['slug' => 'slug 已存在', 'bad' => '参数错误', 'exists' => '文件已存在', 'protected' => '系统页面不可删除', 'upload' => '上传失败（仅 jpg/png/webp/gif，≤5MB）', 'pwd' => '当前密码错误', 'pwd2' => '新密码不一致或过短', 'zip' => 'ZipArchive 不可用', 'restore' => '恢复失败', 'ai_off' => 'AI 不可用：本地没配密钥，授权里也没有平台额度', 'quota_refreshed' => '额度已刷新', 'accept' => '草稿无效', 'geo' => 'GEO 字段保存失败', 'geo_accept' => 'GEO 建议采纳失败或无有效建议', 'import' => '没有可导入的扫描结果，请先执行扫描', 'rules_bad' => '规则未保存：正则或 JSON 格式有误，请检查后重试', 'confirm' => '为防止误覆盖，请先勾选「我已了解覆盖风险，确认执行」再导入', 'admin_bad' => '管理员操作失败', 'license_confirm' => '请先勾选确认再清除授权', 'license_bad' => '授权操作失败', 'MISSING_LICENSE_KEY' => '请填写授权码', 'NO_PENDING_ACTIVATION' => '没有待确认的激活挑战', 'BAD_LICENSE_SIGNATURE' => '许可证签名校验失败', 'DOMAIN_NOT_COVERED' => '当前域名不在授权覆盖范围内', 'VERIFICATION_FAILED' => '域名所有权验证未通过', 'NETWORK_ERROR' => '无法连接授权中心', 'BAD_RESPONSE_SIGNATURE' => '授权中心响应签名校验失败', 'license_required' => '该功能需商业授权', 'update_license_required' => '在线安装与回滚需商业授权，请先激活授权码', 'update_confirm' => '请先勾选确认再执行', 'update_failed' => '在线更新未完成', 'update_source_bad' => '更新源不合法：必须使用 HTTPS 且不能是 IP、本机或内网地址', 'content_failed' => '内容资产同步未完成', 'content_license_required' => '内容资产下发需商业授权，请先激活授权码', 'content_confirm' => '请先勾选确认再强制覆盖本地内容'];
     $__errCode = (string) $_GET['err'];
     $__errText = (isset($emsg[$__errCode]) ? $emsg[$__errCode] : '操作失败') . (isset($_GET['m']) ? '：' . e((string) $_GET['m']) : '');
     if ($__errCode === 'update_license_required') {
@@ -3393,6 +3492,12 @@ switch ($a) {
         $__csLic = licenseActive();
         include __DIR__ . '/views/content_sync.php';
         break;
+    // ===== AI token 加购 =====
+    case 'token_buy':
+        $tokenBuyClient = AIClient::fromConfig($config);
+        $tokenBuyQuota = method_exists($tokenBuyClient, 'quota') ? $tokenBuyClient->quota() : ['ok' => false, 'remaining' => 0];
+        include __DIR__ . '/views/token_buy.php';
+        break;
     // ===== 设置 =====
     case 'settings':
         include __DIR__ . '/views/settings.php';
@@ -3409,13 +3514,24 @@ switch ($a) {
     case 'geofaq':
         include __DIR__ . '/views/geofaq.php';
         break;
+    // ===== 推广平台同步 =====
+    case 'promo':
+        $__pc = new PromoClient($config);
+        $__promoSettings = $__pc->settings();
+        $__promoEligible = $__pc->eligible();
+        $__promoReport = json_decode(FileWriter::read('temp', 'promo_report.json'), true);
+        if (!is_array($__promoReport)) {
+            $__promoReport = [];
+        }
+        include __DIR__ . '/views/promo.php';
+        break;
     // ===== B3：AI 收录体检报告（只读实时生成，零写盘、零 AI 依赖）=====
     case 'aihealth':
         $__ahReport = (new Router($config))->aiHealth();
         $__ahSum = isset($__ahReport['summary']) ? $__ahReport['summary'] : [];
         $__ahFix = json_decode(FileWriter::read('temp', 'aihealth_fix.json'), true);
         $__ahFix = is_array($__ahFix) ? $__ahFix : null;
-        $__ahAiOn = AIClient::fromConfig($config)->enabled();
+        $__ahAiOn = AIClient::fromConfig($config)->available();
         $__ahOk = (string) (isset($_GET['ok']) ? $_GET['ok'] : '');
         include __DIR__ . '/views/aihealth.php';
         break;

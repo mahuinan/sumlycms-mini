@@ -7,7 +7,7 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) {
 use Mini\FileWriter;
 use Mini\AIClient;
 headerHtml('migrate');
-$__migAiOn = AIClient::fromConfig($config)->enabled();
+$__migAiOn = AIClient::fromConfig($config)->available();
 if (!$__migAiOn) {
     echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">' . '<span>AI 还没配，分析和补生成用不了。抓取和规则映射照常。</span>' . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>' . '</div>';
 }

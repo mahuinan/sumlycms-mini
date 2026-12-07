@@ -87,8 +87,13 @@ if (!function_exists('random_int')) {
         // 拒绝采样：落在区间外的取值直接丢弃，保证分布均匀
         $limit = (int) (floor(2147483647 / $range) * $range);
         do {
-            $raw = unpack('N', random_bytes(4));
-            $value = $raw[1];
+            $bytes = random_bytes(4);
+            // unpack('N') 在 32 位 PHP 上会溢出为 float，取模结果可能变负数。
+            // 只取最高 7 位，保证结果始终落在有符号整数范围内。
+            $value = (ord($bytes[0]) & 0x7f) * 16777216
+                + ord($bytes[1]) * 65536
+                + ord($bytes[2]) * 256
+                + ord($bytes[3]);
         } while ($value >= $limit);
         return $min + $value % $range;
     }

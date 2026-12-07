@@ -19,7 +19,11 @@ if (is_dir($__sessDir) && is_writable($__sessDir)) {
 ini_set('session.gc_maxlifetime', (string) SESSION_TTL);
 ini_set('session.cookie_lifetime', (string) SESSION_TTL);
 session_name('mini_admin_sid');
-session_set_cookie_params(['lifetime' => SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+if (PHP_VERSION_ID >= 70300) {
+    session_set_cookie_params(['lifetime' => SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+} else {
+    session_set_cookie_params(SESSION_TTL, '/', '', false, true);
+}
 session_start();
 // 已登录直接进后台
 if (!empty($_SESSION['admin_ok'])) {
@@ -52,7 +56,11 @@ if (Env::requestMethod() === 'POST') {
             unset($_SESSION['captcha'], $_SESSION['captcha_at']);
             // 显式重发持久 cookie（regenerate 后的新 SID 也要 30 天，确保关浏览器不掉线）
             if (!headers_sent()) {
-                setcookie(session_name(), session_id(), ['expires' => time() + SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+                if (PHP_VERSION_ID >= 70300) {
+                    setcookie(session_name(), session_id(), ['expires' => time() + SESSION_TTL, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+                } else {
+                    setcookie(session_name(), session_id(), time() + SESSION_TTL, '/', '', false, true);
+                }
             }
             Env::redirect('index.php', 302);
             exit;

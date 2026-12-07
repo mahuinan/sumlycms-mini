@@ -11,7 +11,9 @@ headerHtml('ai');
 $client = AIClient::fromConfig($config);
 $d = drafts();
 $draftCount = count($d);
-if (!$client->enabled()) {
+if ($client->usingProxy()) {
+    echo '<div class="flex items-start justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-blue-50 border border-blue-200 text-blue-700">' . '<div class="flex items-start gap-2"><span>当前用平台 AI 额度。' . e(\Mini\Ai\AiQuota::summary($client->quota())) . '，不够用可以升级套餐。</span></div>' . '</div>';
+} elseif (!$client->available()) {
     echo '<div class="flex items-start justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700">' . '<div class="flex items-start gap-2"><span class="font-bold">✕</span><span>AI 还没配。到设置里填 api_url、api_key、model，再把开关打开。不配也能手动建站。</span></div>' . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>' . '</div>';
 }
 // 生成结果与差异预览分标签展示
@@ -30,7 +32,7 @@ $d = drafts();
 foreach ($index as $en) {
     $manual = !empty($flags[$en['file']]);
     $draft = isset($d[$en['file']]) ? isset($d[$en['file']]['error']) ? '生成失败' : '待确认' : '—';
-    echo '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 border-b border-slate-100"><input type="checkbox" name="targets[]" value="' . e($en['file']) . '" class="w-4 h-4 accent-blue-600"></td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e($en['title']) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e(typeName($en['type'])) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . ($manual ? '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">已确认/手动编辑</span>' : '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">可生成</span>') . ' <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">' . $draft . '</span>' . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->enabled() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>' . '</tr>';
+    echo '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 border-b border-slate-100"><input type="checkbox" name="targets[]" value="' . e($en['file']) . '" class="w-4 h-4 accent-blue-600"></td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e($en['title']) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e(typeName($en['type'])) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . ($manual ? '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">已确认/手动编辑</span>' : '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">可生成</span>') . ' <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">' . $draft . '</span>' . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->available() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>' . '</tr>';
 }
 echo '</tbody></table><div class="flex flex-wrap items-center gap-4 mt-4">' . '<button class="' . bc() . '">✦ 生成所选</button>' . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="force" value="1" class="w-4 h-4 accent-blue-600"> 强制重新生成（忽略跳过保护）</label>' . '<button type="button" data-ai-goto="drafts" class="' . bc('sm-ghost') . '">🔍 查看草稿（' . $draftCount . '）</button>' . '</div></div></form>' . '<p class="text-xs text-slate-400 mt-3 mb-0">💡 点击「✦ 生成所选」后会自动切换到「🔍 差异预览」标签；AI 草稿不会直接上线，需逐条采纳或放弃。</p>' . '</div>';
 // panel generate 结束

@@ -32,7 +32,7 @@ if ($__err === 'confirm') {
 }
 echo '<div class="flex items-center justify-between mb-5 flex-wrap gap-3">' . '<div><h2 class="text-base font-semibold text-slate-800 m-0">🧠 GEO 企业知识库</h2>' . '<p class="text-xs text-slate-500 mt-1 mb-0">结构化事实层 · 仅「已通过」实体进入 llms.txt / ai-context.json · 所有新增须人工核对</p></div>' . '<div class="flex gap-2 flex-wrap">' . '<form method="post" class="m-0"><button name="do" value="kb_diagnose" class="' . bc('sm-ghost') . '">🔍 一键诊断</button></form>' . '<a href="index.php?knowledge_export=1"><button class="' . bc('sm-ghost') . '">⬇ 导出JSON</button></a>' . '<a href="index.php?a=dashboard"><button class="' . bc('sm-ghost') . '">返回控制台</button></a>' . '</div></div>';
 // AI 从内容提取结构化知识草稿
-$__aiOn = AIClient::fromConfig($config)->enabled();
+$__aiOn = AIClient::fromConfig($config)->available();
 echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm">' . '<div class="flex items-center justify-between mb-3 flex-wrap gap-2">' . '<h3 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-amber-500">✦ AI 知识提取（草稿）</h3>' . '<span class="text-xs text-slate-400">从已有内容抽取结构化事实，人工核对后以「待审核」入库</span></div>';
 if (!$__aiOn) {
     echo '<div class="flex items-center justify-between gap-3 mb-3 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">' . '<span>AI 还没配，知识提取用不了。手动加实体不受影响。</span>' . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>' . '</div>';

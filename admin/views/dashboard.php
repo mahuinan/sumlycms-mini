@@ -5,6 +5,7 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) {
     exit;
 }
 use Mini\AIClient;
+use Mini\Ai\AiQuota;
 use Mini\FileWriter;
 use Mini\GeoAudit;
 use Mini\Knowledge;
@@ -12,7 +13,10 @@ use Mini\Router;
 use Mini\SeoAudit;
 headerHtml('dashboard');
 // 新装引导
-$aiReady = (new AIClient($aiCfg))->enabled();
+$aiClient = AIClient::fromConfig($config);
+$aiReady = $aiClient->available();
+$aiQuota = $aiClient->quota();
+$aiState = $aiClient->enabled() ? '已启用' : ($aiClient->usingProxy() ? '平台额度' : '离线');
 if (!$aiReady) {
     echo '<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-5 py-4 mb-5 flex flex-wrap items-center gap-3">' . '<div class="flex-1" style="min-width:260px">' . '<div class="text-sm font-semibold">系统已安装，建议先配置 AI</div>' . '<div class="text-xs mt-1">到「设置 → AI 配置」选服务商（默认 DeepSeek）、填 API Key 打开开关，就能用内容生成和 GEO 优化。不配也能纯手动建站。</div>' . '</div>' . '<a href="index.php?a=settings&amp;tab=ai"><button class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-4 py-2">去配置 AI →</button></a>' . '</div>';
 }
@@ -35,7 +39,8 @@ $stats = [
     ['公司信息', $hasCompany ? '已设置' : '待完善', 'bg-blue-50 text-blue-600'],
     ['内容完整度', $contentPct . '%', 'bg-emerald-50 text-emerald-600'],
     ['GEO 信息完整度', $geoPct . '%', 'bg-violet-50 text-violet-600'],
-    ['AI 配置', $aiReady ? '已启用' : '离线', 'bg-amber-50 text-amber-600'],
+    ['AI 配置', $aiState, 'bg-amber-50 text-amber-600'],
+    ['AI 额度', AiQuota::usedOfLimit($aiQuota), 'bg-slate-50 text-slate-600'],
     // P1 任务1：页面 SEO 健康度评分（与编辑页检测同源）
     ['页面 SEO 评分', $seoSum['total'] > 0 ? $seoSum['avg'] . '/100' : '未体检', $seoSum['total'] > 0 ? SeoAudit::scoreColor($seoSum['avg'])[0] . ' ' . SeoAudit::scoreColor($seoSum['avg'])[1] : 'bg-slate-50 text-slate-400'],
 ];
@@ -111,7 +116,7 @@ if (!empty($seoIssues['total'])) {
     $showIssues = array_slice($seoIssues['issues'], 0, 20);
     foreach ($showIssues as $is) {
         $isErr = (isset($is['severity']) ? $is['severity'] : '') === 'error';
-        echo '<tr class="border-b border-slate-50 align-top">' . '<td class="py-1.5 pr-2">' . ($isErr ? '❌' : '⚠️') . '</td>' . '<td class="py-1.5 pr-2"><a class="text-blue-600 hover:underline" href="index.php?a=edit&file=' . urlencode((string) (isset($is['file']) ? $is['file'] : '')) . '">' . e((string) (isset($is['title']) ? $is['title'] : (isset($is['file']) ? $is['file'] : ''))) . '</a>' . '<div class="text-slate-300">' . e((string) (isset($is['category']) ? $is['category'] : '')) . '</div></td>' . '<td class="py-1.5 pr-2 text-slate-600">' . e((string) (isset($is['reason']) ? $is['reason'] : '')) . '</td>' . '<td class="py-1.5 text-slate-500">' . e((string) (isset($is['suggest']) ? $is['suggest'] : '')) . '</td></tr>';
+        echo '<tr class="border-b border-slate-50 align-top">' . '<td class="py-1.5 pr-2">' . ($isErr ? '❌' : '⚠️') . '</td>' . '<td class="py-1.5 pr-2"><a class="text-blue-600 hover:underline" href="index.php?a=edit&file=' . urlencode((string) (isset($is['file']) ? $is['file'] : '')) . '">' . e((string) (isset($is['title']) ? $is['title'] : (isset($is['file']) ? $is['file'] : ''))) . '</a>' . '<div class="text-slate-300">' . e((string) (isset($is['category']) ? $is['category'] : '')) . '</div></td>' . '<td class="py-1.5 pr-2 text-slate-600">' . issueTextWithLinks((string) (isset($is['reason']) ? $is['reason'] : '')) . '</td>' . '<td class="py-1.5 text-slate-500">' . issueTextWithLinks((string) (isset($is['suggest']) ? $is['suggest'] : '')) . '</td></tr>';
     }
     echo '</tbody></table></div>';
     if ((int) $seoIssues['total'] > 20) {
@@ -119,7 +124,11 @@ if (!empty($seoIssues['total'])) {
     }
     echo '</div>';
 }
-echo '<div class="flex flex-wrap items-center gap-2 mt-3">' . '<form method="post" class="m-0"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>' . ($seoIssues['total'] > 0 ? '<form method="post" class="m-0"><button name="do" value="seo_export" class="' . bc('sm-ghost') . '">📥 导出报告</button></form>' : '') . '<a href="index.php?a=content"><button class="' . bc('sm-ghost') . '">前往内容管理</button></a>' . '</div></div>';
+echo '<div class="flex flex-wrap items-center gap-2 mt-3">' . '<form method="post" class="m-0"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>' . ($seoIssues['total'] > 0 ? '<form method="post" class="m-0"><button name="do" value="seo_export" class="' . bc('sm-ghost') . '">📥 导出报告</button></form>' : '') . ($seoIssues['total'] > 0 ? '<button type="button" id="btnOneClickFix" class="' . bc('sm') . '" title="为全部内容类问题生成 AI 修复建议，确认后才写入">⚡ 一键优化</button>' : '') . '<a href="index.php?a=content"><button class="' . bc('sm-ghost') . '">前往内容管理</button></a>' . '</div></div>';
+if (!empty($seoIssues['total'])) {
+    $aiGate = $aiReady ? '' : 'alert("AI 助手未启用，请到「设置 → AI 配置」启用后再使用一键优化。");return;';
+    echo '<script>document.addEventListener("DOMContentLoaded",function(){' . 'var b=document.getElementById("btnOneClickFix");if(!b)return;' . 'b.addEventListener("click",function(){' . $aiGate . 'var old=b.textContent;b.disabled=true;b.textContent="生成中…";' . 'fetch("index.php?ai_seo_fix=1",{method:"POST",credentials:"same-origin"})' . '.then(function(r){return r.json();}).then(function(j){' . 'if(j.ok){location.href="index.php?a=seo";}else{alert("生成失败："+(j.error||"未知错误"));b.disabled=false;b.textContent=old;}}' . '.catch(function(e){alert("请求失败："+e);b.disabled=false;b.textContent=old;});' . '});});</script>';
+}
 // GEO 企业知识库诊断卡
 $__kbStat = Knowledge::stats();
 $__kbTotal = 0;
