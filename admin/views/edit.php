@@ -6,7 +6,7 @@ use Mini\InternalLink;
         if (isset($_GET['err'])) {
             echo '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700"><span class="font-bold">✕</span><span>slug 与其他内容重复，请更换。</span></div>';
         }
-        $aiAssistOn = (new AIClient($aiCfg))->enabled();
+        $aiAssistOn = AIClient::fromConfig($config)->available();
         if (!$aiAssistOn) {
             echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
                 . '<span>AI 还没配，智能补全暂时用不了。手动编辑和保存照常。</span>'

@@ -1,6 +1,8 @@
 <?php
 if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
 use Mini\Auth;
+use Mini\AIClient;
+use Mini\Ai\AiQuota;
 use Mini\FileWriter;
 use Mini\Runtime;
         headerHtml('settings');
@@ -295,6 +297,28 @@ use Mini\Runtime;
         $allModels = array_keys($allModels);
 
         echo '<div class="mini-tab-panel" data-panel="ai" style="display:none">';
+        // 商业授权自带平台 AI 额度：不填自己的 Key 也能生成，额度记在授权上
+        $aiClient = AIClient::fromConfig($config);
+        if ($aiClient->proxyAvailable()) {
+            $aiQuota = $aiClient->quota();
+            echo '<div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">'
+                . '<div class="font-semibold">这份授权含平台 AI 额度</div>';
+            echo '<div class="mt-1">';
+            echo $aiClient->enabled()
+                ? '你填了自己的 Key，平时走自己的；Key 没配或调用失败时才用平台额度。'
+                : '现在没填 Key，AI 走平台额度。';
+            echo '</div>';
+            if (!empty($aiQuota['ok'])) {
+                echo '<div class="mt-1 text-xs">' . e(AiQuota::summary($aiQuota)) . '</div>';
+            }
+            echo '<div class="mt-1 text-xs">AI token 用完了可以在「AI token」页加购，到账后点刷新就能继续用。</div>';
+            echo '<div class="mt-2 flex flex-wrap items-center gap-2">'
+                . '<a href="index.php?a=token_buy">'
+                . '<button type="button" class="text-xs border border-blue-300 bg-white text-blue-700 rounded px-2 py-1">加购 AI token</button></a>'
+                . '<button type="submit" form="aiQuotaRefreshForm" class="text-xs border border-slate-300 bg-white text-slate-600 rounded px-2 py-1">刷新额度</button>'
+                . '</div>';
+            echo '</div>';
+        }
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm">'
             . '<h2 class="text-sm font-semibold text-slate-800 m-0 mb-2 pl-3 border-l-4 border-blue-600">AI 配置（留空 = 离线手动模式）</h2>'
             . '<p class="text-xs text-slate-400 mb-4 pl-3">统一走 OpenAI 兼容协议；选择服务商会自动填入端点与推荐模型，模型名也可手动输入任意兼容值。</p>'
@@ -344,6 +368,7 @@ use Mini\Runtime;
             . '<span class="text-xs text-slate-400">切换标签不会丢失已填内容：站点设置字段同属一个表单；「🎛️ 系统规则 / 🚫 广告法词表」为另一独立表单，需单独保存。</span>'
             . '<button class="' . bc('ok') . '">保存设置</button>'
             . '</div></form>';
+        echo '<form id="aiQuotaRefreshForm" method="post" style="display:none"><input type="hidden" name="do" value="ai_quota_refresh"></form>';
         echo '<div class="mini-tab-panel" data-panel="system" style="display:none">';
         // ===== 运行模式卡片（Standalone / Plugin）：纯新增，独立端点切换，不动 save_settings 大表单 =====
         $__rt = Runtime::current();

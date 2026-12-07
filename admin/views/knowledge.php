@@ -37,7 +37,7 @@ use Mini\Knowledge;
             . '</div></div>';
 
         // AI 从内容提取结构化知识草稿
-        $__aiOn = AIClient::fromConfig($config)->enabled();
+        $__aiOn = AIClient::fromConfig($config)->available();
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm">'
             . '<div class="flex items-center justify-between mb-3 flex-wrap gap-2">'
             . '<h3 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-amber-500">✦ AI 知识提取（草稿）</h3>'

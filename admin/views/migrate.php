@@ -3,7 +3,7 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
 use Mini\FileWriter;
 use Mini\AIClient;
         headerHtml('migrate');
-        $__migAiOn = AIClient::fromConfig($config)->enabled();
+        $__migAiOn = AIClient::fromConfig($config)->available();
         if (!$__migAiOn) {
             echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
                 . '<span>AI 还没配，分析和补生成用不了。抓取和规则映射照常。</span>'

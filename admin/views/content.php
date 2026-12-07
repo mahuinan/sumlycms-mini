@@ -46,7 +46,7 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
                 . '<h2 class="text-sm font-semibold text-slate-800 m-0 mb-3 pl-3 border-l-4 border-blue-600">待审核草稿（' . count($draftRows) . '）</h2>'
                 . '<p class="text-xs text-slate-400 mb-4 pl-3">这里的内容来自旧站迁移映射或 AI 生成，尚未进入正式内容区。可查看差异、调整正文、删除或确认发布；确认发布才会写入 storage/content/。</p>';
             // ===== AI 从零生成案例/动态（写入本草稿区，需人工审核）=====
-            $aiReady = \Mini\AIClient::fromConfig($config)->enabled();
+            $aiReady = \Mini\AIClient::fromConfig($config)->available();
             if (!$aiReady) {
                 echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
                     . '<span>AI 还没配，案例和动态生成用不了。手动写、手动发都不影响。</span>'

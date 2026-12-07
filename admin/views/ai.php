@@ -7,7 +7,11 @@ use Mini\MarkdownFrontmatter;
         $client = AIClient::fromConfig($config);
         $d = drafts();
         $draftCount = count($d);
-        if (!$client->enabled()) {
+        if ($client->usingProxy()) {
+            echo '<div class="flex items-start justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-blue-50 border border-blue-200 text-blue-700">'
+                . '<div class="flex items-start gap-2"><span>当前用平台 AI 额度。' . e(\Mini\Ai\AiQuota::summary($client->quota())) . '，不够用可以升级套餐。</span></div>'
+                . '</div>';
+        } elseif (!$client->available()) {
             echo '<div class="flex items-start justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700">'
                 . '<div class="flex items-start gap-2"><span class="font-bold">✕</span><span>AI 还没配。到设置里填 api_url、api_key、model，再把开关打开。不配也能手动建站。</span></div>'
                 . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>'
@@ -52,7 +56,7 @@ use Mini\MarkdownFrontmatter;
                     : '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">可生成</span>')
                 . ' <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">' . $draft . '</span>'
                 . '</td>'
-                . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->enabled() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>'
+                . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->available() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>'
                 . '</tr>';
         }
         echo '</tbody></table><div class="flex flex-wrap items-center gap-4 mt-4">'

@@ -5,7 +5,7 @@ use Mini\CollectService;
         headerHtml('collect');
         $cs = new CollectService($config);
         $cj = $cs->job();
-        $aiOn = (new AIClient($aiCfg))->enabled();
+        $aiOn = AIClient::fromConfig($config)->available();
         ?>
         <style>
         /* 采集进度条 */

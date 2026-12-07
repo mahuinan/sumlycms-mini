@@ -20,7 +20,7 @@ use Mini\InternalLink;
         $__kbDiag = is_array($__kbDiag) ? $__kbDiag : null;
         $__aiFix = json_decode(FileWriter::read('temp', 'seo_ai_fix.json'), true);
         $__aiFix = is_array($__aiFix) ? $__aiFix : null;
-        $__aiOn = AIClient::fromConfig($config)->enabled();
+        $__aiOn = AIClient::fromConfig($config)->available();
         if (!$__aiOn) {
             echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
                 . '<span>AI 还没配，修复建议用不了。体检和规则修复照常。</span>'
@@ -72,6 +72,8 @@ use Mini\InternalLink;
             . 'if(!sel.length){alert("请先勾选要修复的问题（仅内容类可修复）。");return;}'
             . 'doFix(bb,sel.join(","));'
             . '});'
+            . 'var ob=document.getElementById("btnOneClickFix");'
+            . 'if(ob)ob.addEventListener("click",function(){doFix(ob,"");});'
             . '});'
             . '</script>';
 
@@ -121,9 +123,10 @@ use Mini\InternalLink;
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm">'
             . '<div class="flex items-center justify-between flex-wrap gap-2 mb-1">'
             . '<h3 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-blue-600">🩺 全站问题清单</h3>'
-            . (($__seoIssues['total'] ?? 0) > 0 ? '<button type="button" id="btnBatchFix" class="' . bc('sm') . '" title="为勾选的内容类问题生成 AI 修复建议">✍ 批量 AI 修复</button>' : '')
+            . (($__seoIssues['total'] ?? 0) > 0 ? '<button type="button" id="btnOneClickFix" class="' . bc('sm') . '" title="为全部内容类问题生成 AI 修复建议，确认后才写入">⚡ 一键优化</button>' : '')
+            . (($__seoIssues['total'] ?? 0) > 0 ? '<button type="button" id="btnBatchFix" class="' . bc('sm-ghost') . '" title="为勾选的内容类问题生成 AI 修复建议">✍ 批量 AI 修复</button>' : '')
             . '</div>'
-            . '<p class="text-[11px] text-slate-400 mb-3 pl-3">勾选内容类问题后可「批量 AI 修复」，或逐行点「修复」；AI 建议就地展开，采纳后才写入内容。</p>';
+            . '<p class="text-[11px] text-slate-400 mb-3 pl-3">「一键优化」处理全部内容类问题；也可勾选后批量修复，或逐行点「修复」。AI 建议就地展开，采纳后才写入内容。</p>';
         if (!empty($__seoIssues['total'])) {
             echo '<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-slate-400 border-b border-slate-100">'
                 . '<th class="py-1.5 pr-2"><input type="checkbox" id="chkAll" title="全选/取消可修复项"></th>'
@@ -150,8 +153,8 @@ use Mini\InternalLink;
                     . '<td class="py-1.5 pr-2"><a class="text-blue-600 hover:underline" href="index.php?a=edit&file=' . urlencode($__file) . '">' . e((string) ($__is['title'] ?? $__file)) . '</a>'
                     . '<div class="text-slate-300">' . e($__cat) . '</div></td>'
                     . '<td class="py-1.5 pr-2 whitespace-nowrap">' . $__frontCell . '</td>'
-                    . '<td class="py-1.5 pr-2 text-slate-600">' . e((string) ($__is['reason'] ?? '')) . '</td>'
-                    . '<td class="py-1.5 pr-2 text-slate-500">' . e((string) ($__is['suggest'] ?? '')) . '</td>'
+                    . '<td class="py-1.5 pr-2 text-slate-600">' . issueTextWithLinks((string) ($__is['reason'] ?? '')) . '</td>'
+                    . '<td class="py-1.5 pr-2 text-slate-500">' . issueTextWithLinks((string) ($__is['suggest'] ?? '')) . '</td>'
                     . '<td class="py-1.5 whitespace-nowrap">'
                     . ($__canFix ? '<button type="button" class="issue-fix-btn ' . bc('sm-ghost') . '" data-idx="' . $__ix . '" title="为此问题生成 AI 修复建议">✍ 修复</button>' : '<span class="text-slate-300" title="结构类问题无需 AI 文案修复">—</span>')
                     . ($__dst === 'adopted' ? '<div class="text-[10px] text-emerald-600 mt-1">✓ 已修复</div>' : '')

@@ -155,6 +155,47 @@ final class LicenseVerifier
         return implode("\n", $parts);
     }
 
+    /**
+     * AI 代理请求的规范化串，与服务端 AiProxyService::aiProxyCanonical 一致。
+     *
+     * 比安装同步那套多签一个 payload_sha256——不然中间人能把提示词换掉再转发，
+     * 平台照付模型费，内容却不是站主发的那份。
+     */
+    public static function aiProxyCanonical(array $in): string
+    {
+        $keys = [
+            'license_id','installation_id','licensed_domain','current_host',
+            'timestamp','nonce','payload_sha256',
+        ];
+        $p = [];
+        foreach ($keys as $k) {
+            $p[$k] = (string) ($in[$k] ?? '');
+        }
+        ksort($p, SORT_STRING);
+        $parts = [];
+        foreach ($p as $k => $v) {
+            $parts[] = $k . '=' . $v;
+        }
+        return implode("\n", $parts);
+    }
+
+    /** 请求内容摘要：system / prompt / max_tokens / purpose 全部绑进签名 */
+    public static function payloadSha256(string $system, string $prompt, int $maxTokens, string $purpose): string
+    {
+        return hash('sha256', $system . "\n" . $prompt . "\n" . (string) $maxTokens . "\n" . $purpose);
+    }
+
+    /** AI 代理请求签名（用安装实例私钥），与服务端验签口径一致 */
+    public static function signAiProxy(array $request, string $secretKeyBase64): string
+    {
+        self::assertAvailable();
+        $secret = base64_decode($secretKeyBase64, true);
+        if ($secret === false || strlen($secret) !== Ed25519::SECRET_KEY_BYTES) {
+            return '';
+        }
+        return base64_encode(Ed25519::sign(self::aiProxyCanonical($request), $secret));
+    }
+
     private static function json($v): string
     {
         return (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
