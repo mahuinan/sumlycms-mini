@@ -308,9 +308,35 @@ final class CollectService
         }
         return 'page';
     }
+    /** 源站页面可能是 GB2312/GBK，先按声明或字节特征转成 UTF-8 再解析 */
+    private function normalizeEncoding($html)
+    {
+        if (!function_exists('mb_convert_encoding') || $html === '') {
+            return $html;
+        }
+        $head = substr($html, 0, 4096);
+        $charset = '';
+        if (preg_match('/<meta[^>]*charset\s*=\s*["\x27]?\s*([a-zA-Z0-9_-]+)/i', $head, $m)) {
+            $charset = strtolower($m[1]);
+        }
+        if ($charset !== '' && $charset !== 'utf-8' && $charset !== 'utf8') {
+            $converted = @mb_convert_encoding($html, 'UTF-8', $charset);
+            if (is_string($converted) && $converted !== '') {
+                return $converted;
+            }
+        }
+        if ($charset === '' && preg_match('/[\x80-\xFF]/', $html) && !mb_check_encoding($html, 'UTF-8')) {
+            $converted = @mb_convert_encoding($html, 'UTF-8', 'GB18030');
+            if (is_string($converted) && $converted !== '') {
+                return $converted;
+            }
+        }
+        return $html;
+    }
     /** 清洗正文：去导航/页脚噪声，保留段落标题；同时提取图片 Alt 与内容指纹 */
     private function extractBody($html)
     {
+        $html = $this->normalizeEncoding($html);
         $dom = new \DOMDocument();
         @$dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'));
         $xp = new \DOMXPath($dom);
