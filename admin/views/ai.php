@@ -34,7 +34,7 @@ foreach ($index as $en) {
     $draft = isset($d[$en['file']]) ? isset($d[$en['file']]['error']) ? '生成失败' : '待确认' : '—';
     echo '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 border-b border-slate-100"><input type="checkbox" name="targets[]" value="' . e($en['file']) . '" class="w-4 h-4 accent-blue-600"></td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e($en['title']) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . e(typeName($en['type'])) . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100">' . ($manual ? '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">已确认/手动编辑</span>' : '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">可生成</span>') . ' <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">' . $draft . '</span>' . '</td>' . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->available() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>' . '</tr>';
 }
-echo '</tbody></table><div class="flex flex-wrap items-center gap-4 mt-4">' . '<button class="' . bc() . '">✦ 生成所选</button>' . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="force" value="1" class="w-4 h-4 accent-blue-600"> 强制重新生成（忽略跳过保护）</label>' . '<button type="button" data-ai-goto="drafts" class="' . bc('sm-ghost') . '">🔍 查看草稿（' . $draftCount . '）</button>' . '</div></div></form>' . '<p class="text-xs text-slate-400 mt-3 mb-0">💡 点击「✦ 生成所选」后会自动切换到「🔍 差异预览」标签；AI 草稿不会直接上线，需逐条采纳或放弃。</p>' . '</div>';
+echo '</tbody></table><div class="flex flex-wrap items-center gap-4 mt-4">' . '<button type="button" id="aiBatchRun" class="' . bc() . '">✦ 生成所选</button>' . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="force" value="1" class="w-4 h-4 accent-blue-600"> 强制重新生成（忽略跳过保护）</label>' . '<button type="button" data-ai-goto="drafts" class="' . bc('sm-ghost') . '">🔍 查看草稿（' . $draftCount . '）</button>' . '</div>' . '<div id="aiBatchProgress" class="hidden mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">' . '<div id="aiBatchText">准备生成…</div>' . '<div class="mt-2 h-2 w-full rounded bg-blue-100 overflow-hidden"><div id="aiBatchBar" class="h-2 rounded bg-blue-600" style="width:0%"></div></div>' . '</div></div></form>' . '<p class="text-xs text-slate-400 mt-3 mb-0">💡 生成按小批依次进行，进度会实时显示；AI 草稿不会直接上线，需逐条采纳或放弃。</p>' . '</div>';
 // panel generate 结束
 echo '<div class="mini-ai-panel" data-panel="geo" style="display:none">';
 // ===== GEO 专项优化区块（v1.1，独立区块）=====
@@ -143,6 +143,53 @@ if(all){
   boxes.forEach(function(b){b.addEventListener("change",function(){
     var on=true;boxes.forEach(function(x){if(!x.checked){on=false;}});all.checked=on;
   });});
+}
+// 分批生成：每批 2 条，逐批请求，避免单次请求超时
+var batchBtn=document.getElementById("aiBatchRun");
+if(batchBtn){
+  var form=batchBtn.form;
+  var progWrap=document.getElementById("aiBatchProgress");
+  var progText=document.getElementById("aiBatchText");
+  var progBar=document.getElementById("aiBatchBar");
+  batchBtn.addEventListener("click",function(){
+    var picked=[];
+    form.querySelectorAll('input[name="targets[]"]:checked').forEach(function(b){picked.push(b.value);});
+    if(!picked.length){alert("请先勾选要生成的页面");return;}
+    var forceEl=form.querySelector('input[name="force"]');
+    var force=forceEl&&forceEl.checked?"1":"";
+    var batchSize=1, i=0, gen=0, skip=0, fail=0;
+    batchBtn.disabled=true;
+    progWrap.classList.remove("hidden");
+    function run(){
+      if(i>=picked.length){
+        progText.textContent="生成完成：成功 "+gen+" 条，跳过 "+skip+" 条，失败 "+fail+" 条。正在打开草稿…";
+        progBar.style.width="100%";
+        show("drafts",true);
+        location.href="index.php?a=ai&ok=gen&n="+gen+"&s="+skip+"&tab=drafts";
+        return;
+      }
+      var batch=picked.slice(i,i+batchSize);
+      progText.textContent="正在生成第 "+(i+1)+"-"+Math.min(i+batch.length,picked.length)+" 条，共 "+picked.length+" 条…";
+      progBar.style.width=Math.round(i/picked.length*100)+"%";
+      var fd=new FormData();
+      fd.append("do","ai_generate");
+      fd.append("format","json");
+      if(force)fd.append("force","1");
+      batch.forEach(function(v){fd.append("targets[]",v);});
+      fetch("index.php",{method:"POST",body:fd,credentials:"same-origin",cache:"no-store"})
+        .then(function(r){return r.json();})
+        .then(function(d){
+          if(!d.ok){fail+=batch.length;}
+          else{gen+=(d.generated||0);skip+=(d.skipped||0);fail+=(d.errors||0);}
+          i+=batch.length;
+          run();
+        })
+        .catch(function(){
+          fail+=batch.length;i+=batch.length;run();
+        });
+    }
+    run();
+  });
 }
 })();
 </script>

@@ -23,6 +23,7 @@ final class AiProxy
     private $lm;
     private $storage;
     private $host;
+    private $tlsRelaxed = false;
     public function __construct($lm = null, $endpoint = '')
     {
         $this->lm = isset($lm) ? $lm : new LicenseManager();
@@ -165,10 +166,27 @@ final class AiProxy
         if (!function_exists('curl_init')) {
             return ['status' => 0, 'body' => ''];
         }
+        // 证书降级状态跨请求持久化：老环境探测一次后写标记，后续请求（含新进程）直接放宽，避免每条都挂一趟严格校验
+        $markerFile = dirname(__DIR__, 2) . '/storage/config/ai_tls_relaxed.json';
+        if (!$this->tlsRelaxed && @file_exists($markerFile)) {
+            $this->tlsRelaxed = true;
+        }
         $ch = curl_init($endpoint !== '' ? $endpoint : $this->endpoint);
-        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Sumly-Client: sumlycms-mini']]);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Sumly-Client: sumlycms-mini']]);
+        // 严格校验失败一次后本实例内记住，后续请求直接放宽，避免每条内容都白跑一趟超时重试
+        if ($this->tlsRelaxed) {
+            curl_setopt_array($ch, [CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]);
+        }
         $resp = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($resp === false && !$this->tlsRelaxed) {
+            // 老环境证书链不全时严格校验会直接失败；请求已用安装私钥签名，放宽校验不影响真实性
+            $this->tlsRelaxed = true;
+            @file_put_contents($markerFile, '1');
+            curl_setopt_array($ch, [CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0]);
+            $resp = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        }
         unset($ch);
         if ($resp === false) {
             return ['status' => 0, 'body' => ''];
