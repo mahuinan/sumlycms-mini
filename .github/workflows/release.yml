@@ -44,11 +44,10 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://cms.wang/public/download/mini"
-          TARDATE="20261210"
           mkdir -p dist
           curl -fsSL --retry 3 -o "dist/sumlycms-mini-$VER-$V-install.zip" "$BASE/sumlycms-mini-$VER-$V-install.zip"
           curl -fsSL --retry 3 -o "dist/sumlycms-mini-$VER-$V.zip" "$BASE/sumlycms-mini-$VER-$V.zip"
-          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$V-$TARDATE.tar.gz" "$BASE/sumlycms-mini-$V-$TARDATE.tar.gz"
+          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$V-$VER.tar.gz" "$BASE/sumlycms-mini-$V-$VER.tar.gz"
           ls -la dist
 
       - name: 校验 SHA-256（对照官网 manifest）
@@ -69,7 +68,6 @@ jobs:
           VER="${{ steps.v.outputs.version }}"
           REQ="${{ steps.v.outputs.req }}"
           TITLE="${{ steps.v.outputs.title }}"
-          TARDATE="20261210"
           cat > notes.md <<EOF
           ## $TITLE
 
@@ -96,7 +94,7 @@ jobs:
           | --- | --- |
           | \`sumlycms-mini-$VER-$V-install.zip\` | 全新安装包，解压后跑 \`install.php\` 即可建站 |
           | \`sumlycms-mini-$VER-$V.zip\` | 在线更新包，已装站点后台自动领取 |
-          | \`sumlycms-mini-$V-$TARDATE.tar.gz\` | 同内容 tar.gz 版，适合命令行环境 |
+          | \`sumlycms-mini-$V-$VER.tar.gz\` | 同内容 tar.gz 版，适合命令行环境 |
 
           ### 安装四步
 
@@ -123,6 +121,13 @@ jobs:
           LOG=release.log
           : > "$LOG"
           {
+            echo "### 已存在的 Release 先删除，保证重推 tag 时能重建附件"
+            echo '```'
+          } >> "$LOG"
+          gh release delete "$TAG" --yes --cleanup-tag=false \
+            --repo "$GH_REPO" >> "$LOG" 2>&1 || true
+          {
+            echo '```'
             echo "### gh release create"
             echo '```'
           } >> "$LOG"
