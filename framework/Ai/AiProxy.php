@@ -167,7 +167,7 @@ final class AiProxy
             return ['status' => 0, 'body' => ''];
         }
         // 证书降级状态跨请求持久化：老环境探测一次后写标记，后续请求（含新进程）直接放宽，避免每条都挂一趟严格校验
-        $markerFile = dirname(__DIR__, 2) . '/storage/config/ai_tls_relaxed.json';
+        $markerFile = dirname(dirname(__DIR__)) . '/storage/config/ai_tls_relaxed.json';
         if (!$this->tlsRelaxed && @file_exists($markerFile)) {
             $this->tlsRelaxed = true;
         }
