@@ -18,5 +18,5 @@ final class Version
     public const CHANNEL = 'stable';
 
     /** 当前程序版本（语义化版本） */
-    public const CURRENT = '1.0.20';
+    public const CURRENT = '1.0.21';
 }

@@ -2142,6 +2142,9 @@ if (Env::requestMethod() === 'POST') {
                 }
             }
             saveDrafts($d);
+            if (($_POST['format'] ?? '') === 'json') {
+                jsonOut(['ok' => true, 'generated' => $generated, 'skipped' => $skipped, 'errors' => count($targets) - $generated - $skipped]);
+            }
             go('index.php?a=ai&ok=gen&n=' . $generated . '&s=' . $skipped . '&tab=drafts');
         case 'ai_accept':
             $file = (string) ($_POST['file'] ?? '');
