@@ -2100,6 +2100,9 @@ if (Env::requestMethod() === 'POST') {
                     $prompt = aiPrompt((string) $en['type'], $site, $doc['meta']['title']);
                     $prompt .= \Mini\Rules::globalPrompt();
                     $text = $client->generate($prompt);
+                    if ((string) $en['type'] === 'home') {
+                        $text = parseHomeCopy($text);
+                    }
                     $d[$file] = ['title' => $doc['meta']['title'], 'summary' => $doc['meta']['summary'], 'body' => $text, 'time' => date('Y-m-d H:i:s')];
                     $generated++;
                 } catch (\Exception $ex) {
@@ -2419,6 +2422,55 @@ if (Env::requestMethod() === 'POST') {
             session_destroy();
             go('login.php');
     }
+}
+// 首页文案按字段输出，解析成正常 markdown 正文，避免把字段名写进页面
+function parseHomeCopy($text)
+{
+    $lines = preg_split('/\r?\n/', (string) $text);
+    $f = ['hero_headline' => '', 'hero_subtitle' => '', 'about_title' => '', 'about_content' => '', 'faq_list' => ''];
+    $key = '';
+    foreach ($lines as $line) {
+        if (preg_match('/^\s*(hero_headline|hero_subtitle|about_title|about_content|faq_list)\s*:\s*(.*)$/i', $line, $m)) {
+            $key = strtolower($m[1]);
+            $f[$key] = trim($m[2]);
+        } elseif ($key !== '') {
+            $f[$key] .= "\n" . trim($line);
+        }
+    }
+    // 没有任何字段标记，说明本来就是普通正文，原样返回
+    if (implode('', $f) === '') {
+        return trim((string) $text);
+    }
+    $out = [];
+    if ($f['about_title'] !== '') {
+        $out[] = '## ' . $f['about_title'];
+    }
+    if ($f['about_content'] !== '') {
+        $out[] = $f['about_content'];
+    }
+    if ($f['faq_list'] !== '') {
+        $faq = $f['faq_list'];
+        if (substr($faq, 0, 1) === '<') {
+            $out[] = $faq;
+        } else {
+            $items = [];
+            foreach (preg_split('/\r?\n/', $faq) as $fl) {
+                $fl = trim($fl);
+                if ($fl === '') {
+                    continue;
+                }
+                if (preg_match('/^(?:[-*]\s*)?Q\s*:\s*(.+?)\s*A\s*:\s*(.+)$/i', $fl, $m)) {
+                    $items[] = '- **问：' . trim($m[1]) . '** 答：' . trim($m[2]);
+                } else {
+                    $items[] = $fl;
+                }
+            }
+            if ($items) {
+                $out[] = implode("\n", $items);
+            }
+        }
+    }
+    return implode("\n\n", $out);
 }
 // ---- 内置 Prompt（后台不可编辑）----
 function aiPrompt($type, $site, $title)
