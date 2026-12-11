@@ -15,5 +15,5 @@ final class Version
     /** 更新通道 */
     const CHANNEL = 'stable';
     /** 当前程序版本（语义化版本） */
-    const CURRENT = '1.0.24';
+    const CURRENT = '1.0.25';
 }

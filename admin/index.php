@@ -2131,6 +2131,33 @@ if (Env::requestMethod() === 'POST') {
                 go('index.php?a=ai&ok=accept');
             }
             go('index.php?a=ai&err=accept');
+        case 'ai_accept_all':
+            // 一键采纳全部草稿：逐条按单条采纳规则写入，跳过失败/非法草稿，最后统一清缓存
+            $d = drafts();
+            $okN = 0;
+            $failN = 0;
+            foreach ($d as $file => $dr) {
+                if (isset($dr['error'])) {
+                    $failN++;
+                    continue;
+                }
+                if (!FileWriter::exists('content', $file)) {
+                    $failN++;
+                    continue;
+                }
+                $en = findByFile($file);
+                $old = MarkdownFrontmatter::parse(FileWriter::read('content', $file));
+                $meta = $old['meta'];
+                $meta['title'] = $dr['title'] ? $dr['title'] : $meta['title'];
+                $meta['summary'] = $dr['summary'] ? $dr['summary'] : $meta['summary'];
+                FileWriter::write('content', $file, MarkdownFrontmatter::build($meta, $dr['body']));
+                markManual($file, true);
+                unset($d[$file]);
+                $okN++;
+            }
+            saveDrafts($d);
+            Cache::clear();
+            go('index.php?a=ai&ok=acceptall&n=' . $okN . '&f=' . $failN . '&tab=drafts');
         case 'ai_reject':
             $file = (string) (isset($_POST['file']) ? $_POST['file'] : '');
             $d = drafts();
@@ -3411,7 +3438,7 @@ try {
     /* 静默跳过 */
 }
 if (isset($_GET['ok'])) {
-    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成', 'accept' => '已采用并保存', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效', 'content_checked' => '已向总站检查内容资产', 'content_applied' => '内容资产已更新', 'content_merged' => '总站新增条目已合入'];
+    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成', 'accept' => '已采用并保存', 'acceptall' => '已一键采纳全部草稿', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效', 'content_checked' => '已向总站检查内容资产', 'content_applied' => '内容资产已更新', 'content_merged' => '总站新增条目已合入'];
     $flash = '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-700">' . '<span class="font-bold">✓</span><div><div>' . (isset($msgs[$_GET['ok']]) ? $msgs[$_GET['ok']] : '完成') . (isset($_GET['m']) ? ' · ' . e((string) $_GET['m']) : '');
     if (isset($_GET['n']) && !isset($_GET['avg'])) {
         $flash .= '（' . e($_GET['n']) . ' 项';
