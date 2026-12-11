@@ -78,9 +78,10 @@ function e($s)
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登录 - SumlyCMS Mini</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%232563eb%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27white%27%3ES%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../admin/assets/admin.css">
 <script src="assets/admin.js"></script>
-<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/vendor/tailwind/tailwind-3.4.17.js"></script>
 <script>if(window.tailwind){tailwind.config={theme:{extend:{fontFamily:{sans:["-apple-system","PingFang SC","Microsoft YaHei","sans-serif"]}}}};}</script>
 </head>
 <body class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 p-4" style="font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
