@@ -68,6 +68,7 @@ jobs:
           VER="${{ steps.v.outputs.version }}"
           REQ="${{ steps.v.outputs.req }}"
           TITLE="${{ steps.v.outputs.title }}"
+          CHANGELOG=$(python3 -c "import json;d=json.load(open('manifest.json'));print(chr(10).join('- '+x for x in d.get('changelog',[])))")
           cat > notes.md <<EOF
           ## $TITLE
 
@@ -84,9 +85,7 @@ jobs:
 
           ### 本次更新
 
-          - 修复老服务器证书链不全时连不上授权中心、刷不出 AI 额度的问题；校验失败后自动重试，后续请求直接走可用通道
-          - AI 批量生成改为逐条提交并实时显示进度，避免一次跑太多被服务器中断；单次调用超时缩短，出错更快返回
-          - 全新安装包不再夹带站点迁移规则和示例内容，安装后的数据完全由站点自己生成
+          $CHANGELOG
 
           ### 附件说明
 
