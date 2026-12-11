@@ -2163,6 +2163,26 @@ if (Env::requestMethod() === 'POST') {
                 go('index.php?a=ai&ok=accept');
             }
             go('index.php?a=ai&err=accept');
+        case 'ai_accept_all':
+            // 一键采纳全部草稿：逐条按单条采纳规则写入，跳过失败/非法草稿，最后统一清缓存
+            $d = drafts();
+            $okN = 0; $failN = 0;
+            foreach ($d as $file => $dr) {
+                if (isset($dr['error'])) { $failN++; continue; }
+                if (!FileWriter::exists('content', $file)) { $failN++; continue; }
+                $en = findByFile($file);
+                $old = MarkdownFrontmatter::parse(FileWriter::read('content', $file));
+                $meta = $old['meta'];
+                $meta['title'] = $dr['title'] ?: $meta['title'];
+                $meta['summary'] = $dr['summary'] ?: $meta['summary'];
+                FileWriter::write('content', $file, MarkdownFrontmatter::build($meta, $dr['body']));
+                markManual($file, true);
+                unset($d[$file]);
+                $okN++;
+            }
+            saveDrafts($d);
+            Cache::clear();
+            go('index.php?a=ai&ok=acceptall&n=' . $okN . '&f=' . $failN . '&tab=drafts');
         case 'ai_reject':
             $file = (string) ($_POST['file'] ?? '');
             $d = drafts(); unset($d[$file]); saveDrafts($d);
@@ -3538,7 +3558,7 @@ try {
 if (isset($_GET['ok'])) {
     $msgs = ['saved'=>'已保存','deleted'=>'已删除','uploaded'=>'图片已上传','pwd'=>'密码已修改',
         'cache'=>'缓存已刷新','backup'=>'备份已生成','restore'=>'恢复完成','gen'=>'AI 生成完成',
-        'accept'=>'已采用并保存','reject'=>'已放弃草稿','scan'=>'扫描完成','build'=>'静态包已生成',
+        'accept'=>'已采用并保存','acceptall'=>'已一键采纳全部草稿','reject'=>'已放弃草稿','scan'=>'扫描完成','build'=>'静态包已生成',
         'import'=>'内容已导入并发布到前台',
         'geo_checked'=>'GEO 体检完成','geo_saved'=>'GEO 字段已保存','geo_suggest'=>'AI 已生成 GEO 优化建议（待确认）',
         'geo_accept'=>'GEO 建议已采纳并写入','geo_reject'=>'已放弃 GEO 建议',

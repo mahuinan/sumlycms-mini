@@ -125,7 +125,12 @@ use Mini\MarkdownFrontmatter;
         // 差异预览
         if ($d) {
             echo '<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">'
-                . '<h2 class="text-sm font-semibold text-slate-800 mb-4 pl-3 border-l-4 border-blue-600">差异预览（采纳后写入 .md）</h2>';
+                . '<div class="flex items-center justify-between gap-3 mb-4">'
+                . '<h2 class="text-sm font-semibold text-slate-800 pl-3 border-l-4 border-blue-600">差异预览（采纳后写入 .md）</h2>'
+                . '<form method="post" class="m-0" onsubmit="return confirm(\'确认一键采纳全部草稿并写入内容文件？\');">'
+                . '<input type="hidden" name="do" value="ai_accept_all">'
+                . '<button class="' . bc('sm-ok') . '">✓ 一键采纳全部（' . count($d) . '）</button></form>'
+                . '</div>';
             foreach ($d as $file=>$dr) {
                 echo '<div class="mb-5"><div class="flex items-center justify-between gap-3 mb-2"><strong class="text-sm">' . e($file) . '</strong>';
                 if (isset($dr['error'])) {
