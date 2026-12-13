@@ -448,7 +448,8 @@ final class CollectService
         $fallbackSummary = mb_substr($plain, 0, 120);
         $fallbackSeo = mb_substr($plain, 0, 155);
         $client = AIClient::fromConfig($this->config);
-        if (!$client->enabled()) {
+        // 与后台生成一致：本地密钥或授权代理任一可用即走 AI，授权站无需另填 key
+        if (!$client->available()) {
             return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule', 'type' => '', 'type_via' => 'rule'];
         }
         try {
