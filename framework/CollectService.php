@@ -441,7 +441,7 @@ final class CollectService
         }
         return false;
     }
-    /** AI 优先 + 规则回退：摘要与 SEO 描述 */
+    /** AI 优先 + 规则回退：摘要、SEO 描述与内容类型 */
     private function summarize($title, $body, $h1)
     {
         $plain = trim(($__cg56_10 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_10 : '');
@@ -449,15 +449,17 @@ final class CollectService
         $fallbackSeo = mb_substr($plain, 0, 155);
         $client = AIClient::fromConfig($this->config);
         if (!$client->enabled()) {
-            return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule'];
+            return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule', 'type' => '', 'type_via' => 'rule'];
         }
         try {
             $sample = mb_substr($plain, 0, 1200);
-            $prompt = "你是SEO编辑。根据以下内容，严格输出三行（每行一个字段，不要多余文字）：\n" . "摘要：用40-80字概括核心内容\n" . "SEO标题：不超过30字、含核心关键词的标题\n" . "SEO描述：不超过155字、自然含关键词的描述\n\n" . "页面标题：" . $title . "\n正文：" . $sample;
+            $prompt = "你是内容编辑。根据以下内容，严格输出四行（每行一个字段，不要多余文字）：\n" . "摘要：用40-80字概括核心内容\n" . "SEO标题：不超过30字、含核心关键词的标题\n" . "SEO描述：不超过155字、自然含关键词的描述\n" . "类型：只从 产品、服务、案例、文章、FAQ、单页 中选一个最贴切的，只写选中词本身\n\n" . "页面标题：" . $title . "\n正文：" . $sample;
             $text = $client->generate($prompt);
             $summary = $fallbackSummary;
             $seoTitle = $title;
             $seoDesc = $fallbackSeo;
+            $aiType = '';
+            $typeMap = ['产品' => 'product', '服务' => 'service', '案例' => 'case', '文章' => 'article', 'FAQ' => 'faq', '单页' => 'page', 'faq' => 'faq'];
             foreach (explode("\n", $text) as $line) {
                 $line = trim($line);
                 if (preg_match('#^摘要[：:]\s*(.+)$#u', $line, $m)) {
@@ -466,11 +468,19 @@ final class CollectService
                     $seoTitle = trim($m[1]);
                 } elseif (preg_match('#^SEO\s*描述[：:]\s*(.+)$#iu', $line, $m)) {
                     $seoDesc = trim($m[1]);
+                } elseif (preg_match('#^类型[：:]\s*(.+)$#u', $line, $m)) {
+                    $label = trim($m[1]);
+                    foreach ($typeMap as $word => $val) {
+                        if (mb_strpos($label, (string) $word) !== false) {
+                            $aiType = $val;
+                            break;
+                        }
+                    }
                 }
             }
-            return ['summary' => mb_substr($summary, 0, 160), 'seo_title' => mb_substr($seoTitle !== '' ? $seoTitle : $title, 0, 60), 'seo_desc' => mb_substr($seoDesc, 0, 160), 'via' => 'ai'];
+            return ['summary' => mb_substr($summary, 0, 160), 'seo_title' => mb_substr($seoTitle !== '' ? $seoTitle : $title, 0, 60), 'seo_desc' => mb_substr($seoDesc, 0, 160), 'via' => 'ai', 'type' => $aiType, 'type_via' => $aiType !== '' ? 'ai' : 'rule'];
         } catch (\Exception $e) {
-            return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule'];
+            return ['summary' => $fallbackSummary, 'seo_title' => $title, 'seo_desc' => $fallbackSeo, 'via' => 'rule', 'type' => '', 'type_via' => 'rule'];
         }
     }
     /** 处理单个 URL：抓取结果 → 采集项 */
@@ -505,7 +515,9 @@ final class CollectService
         if ($title === '') {
             $title = $this->slugify((string) (parse_url($url, PHP_URL_PATH) ? parse_url($url, PHP_URL_PATH) : 'page'), $url);
         }
-        $type = $this->detectType($url, $extract['title'], $extract['h1'], $extract['headings']);
+        $ruleType = $this->detectType($url, $extract['title'], $extract['h1'], $extract['headings']);
+        $type = $ruleType;
+        $typeVia = 'rule';
         // 中文标题 asciiSlug 为空时，自动回退到 URL 路径（可读、SEO 友好）
         $slug = $this->slugify($title, $url);
         if ($type === 'home') {
@@ -526,12 +538,22 @@ final class CollectService
                 return $base + ['status' => 'exists', 'title' => $title, 'type' => $type, 'slug' => $slug, 'fingerprint' => $fingerprint, 'message' => '正文与已采集页面重复 · 跳过'];
             }
         }
-        // 摘要/SEO：AI 优先，规则回退
-        $ai = $opts['gen_summary'] ? $this->summarize($title, $extract['body'], $extract['h1']) : ['summary' => mb_substr($extract['body'], 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($extract['body'], 0, 155), 'via' => 'rule'];
+        // 摘要/SEO/类型：AI 优先，规则回退；类型判定与摘要共用一次 AI 调用
+        $ai = $opts['gen_summary'] ? $this->summarize($title, $extract['body'], $extract['h1']) : ['summary' => mb_substr($extract['body'], 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($extract['body'], 0, 155), 'via' => 'rule', 'type' => '', 'type_via' => 'rule'];
+        // 固定页不交给 AI 改：首页/关于/联系由站点结构决定，其余栏目采纳 AI 判定
+        $allowAiType = !in_array($ruleType, ['home', 'about', 'contact'], true);
+        if ($allowAiType && !empty($ai['type'])) {
+            $type = (string) $ai['type'];
+            $typeVia = (string) (isset($ai['type_via']) ? $ai['type_via'] : 'ai');
+            $slug = $this->slugify($title, $url);
+            if ($type === 'faq') {
+                $slug = 'faq';
+            }
+        }
         // GEO 页面级：继承站点默认（当前为空），可编辑
         $geo = ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false];
         $targetDir = $this->targetDir($type);
-        return $base + ['status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'], 'via' => $ai['via'], 'geo' => $geo, 'body' => $extract['body'], 'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images, 'changed' => $changed];
+        return $base + ['status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'], 'via' => $ai['via'], 'type_via' => $typeVia, 'geo' => $geo, 'body' => $extract['body'], 'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images, 'changed' => $changed];
     }
     private function targetDir($type)
     {
@@ -589,6 +611,7 @@ final class CollectService
         }
         if (isset($fields['type'])) {
             $it['type'] = (string) $fields['type'];
+            $it['type_via'] = 'manual';
             $it['target_file'] = $this->targetDir($it['type']) . '/' . $it['slug'] . '.md';
         }
         unset($it);
