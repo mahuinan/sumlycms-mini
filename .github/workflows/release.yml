@@ -18,6 +18,9 @@ jobs:
     name: 发布 Release
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout 仓库（含受保护产物目录 .github/assets）
+        uses: actions/checkout@v4
+
       - name: 判定包变体与版本
         id: v
         run: |
@@ -45,9 +48,17 @@ jobs:
           set -euo pipefail
           BASE="https://cms.wang/public/download/mini"
           mkdir -p dist
-          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$VER-$V-install.zip" "$BASE/sumlycms-mini-$VER-$V-install.zip"
-          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$VER-$V.zip" "$BASE/sumlycms-mini-$VER-$V.zip"
-          curl -fsSL --retry 3 -o "dist/sumlycms-mini-$V-$VER.tar.gz" "$BASE/sumlycms-mini-$V-$VER.tar.gz"
+          # 大文件从仓库受保护目录取，避免跨境下载被截断导致 sha 不符
+          for f in \
+            "sumlycms-mini-$VER-$V-install.zip" \
+            "sumlycms-mini-$VER-$V.zip" \
+            "sumlycms-mini-$V-$VER.tar.gz"; do
+            if [ -f ".github/assets/$f" ]; then
+              cp ".github/assets/$f" "dist/$f"
+            else
+              curl -fsSL --retry 3 -o "dist/$f" "$BASE/$f"
+            fi
+          done
           ls -la dist
 
       - name: 校验 SHA-256（对照官网 manifest）
