@@ -31,13 +31,13 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
             echo '</div>';
         }
         if (isset($_GET['ok'])) {
-            $okMsg = ['saved'=>'内容已保存','deleted'=>'已删除','uploaded'=>'图片已上传','published'=>'草稿已发布到正式内容','draftsaved'=>'草稿修改已保存','draftdeleted'=>'草稿已删除','aigen'=>'AI 生成成功，已写入草稿库（待审核）'];
+            $okMsg = ['saved'=>'内容已保存','deleted'=>'已删除','uploaded'=>'图片已上传','published'=>'草稿已发布到正式内容','draftsaved'=>'草稿修改已保存','draftdeleted'=>'草稿已删除','aigen'=>'AI 生成成功，已写入草稿库（待审核）','approved'=>'已通过审核，前台继续显示','reverted'=>'已驳回，内容还原为生成前版本'];
             $okExtra = isset($_GET['n']) ? ' 共 ' . (int) $_GET['n'] . ' 篇' : '';
             $okExtra .= isset($_GET['f']) ? '（' . (int) $_GET['f'] . ' 篇失败）' : '';
             echo '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-700"><span>✓</span><span>' . e($okMsg[$_GET['ok']] ?? '操作成功') . e($okExtra) . '</span></div>';
         }
         if (isset($_GET['err'])) {
-            $errMsg = ['review'=>'目标已存在，请展开差异预览并勾选确认覆盖','publish'=>'发布失败，请重试','draftsave'=>'草稿保存失败','slug'=>'slug 与其他内容重复','protected'=>'首页等固定内容不可删除','upload'=>'上传失败','bad'=>'参数错误','exists'=>'目标已存在','aigen'=>'AI 生成失败'];
+            $errMsg = ['review'=>'目标已存在，请展开差异预览并勾选确认覆盖','publish'=>'发布失败，请重试','draftsave'=>'草稿保存失败','slug'=>'slug 与其他内容重复','protected'=>'首页等固定内容不可删除','upload'=>'上传失败','bad'=>'参数错误','exists'=>'目标已存在','aigen'=>'AI 生成失败','review_revert'=>'驳回失败，找不到原文备份或内容文件'];
             $errExtra = isset($_GET['m']) ? '：' . e(substr((string) $_GET['m'], 0, 120)) : '';
             echo '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-red-50 border border-red-200 text-red-700"><span>✕</span><span>' . e($errMsg[$_GET['err']] ?? '操作失败') . e($errExtra) . '</span></div>';
         }
@@ -113,21 +113,38 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
             . '<div class="text-xs text-slate-400 mt-2 w-full">💡 FAQ 为单页聚合：新增将打开「常见问题」编辑页，可在此添加多条问答（每条格式：<code>### 问题</code> + 下一行答案），前台 /faq 与结构化数据会同步更新。</div>'
             . '<script>(function(){var t=document.getElementById("ncType"),ti=document.getElementById("ncTitle"),sw=document.getElementById("ncSlugWrap"),s=document.getElementById("ncSlug");if(!t)return;function f(){var faq=t.value==="faq";if(sw)sw.style.display=faq?"none":"";if(ti){ti.required=!faq;ti.placeholder=faq?"问题标题（可选）":"标题";}}t.addEventListener("change",f);f();})();</script></div>';
         $listTitle = $cType === '' ? '全部内容' : typeName($cType) . '列表';
+        $reviewRows = reviewState();
+        $pendingCount = 0;
+        foreach ($reviewRows as $rv) { if (($rv['status'] ?? '') === 'pending') { $pendingCount++; } }
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm overflow-x-auto">'
-            . '<h2 class="text-sm font-semibold text-slate-800 mb-4 pl-3 border-l-4 border-blue-600">' . e($listTitle) . '（' . ($cType === '' ? count($index) : ($typeCounts[$cType] ?? 0)) . '）</h2>'
+            . '<h2 class="text-sm font-semibold text-slate-800 mb-2 pl-3 border-l-4 border-blue-600">' . e($listTitle) . '（' . ($cType === '' ? count($index) : ($typeCounts[$cType] ?? 0)) . '）</h2>'
+            . ($pendingCount ? '<p class="text-xs text-amber-600 mb-3 pl-3">有 ' . $pendingCount . ' 条 AI 生成内容已在前台显示，等你审核。审核不通过会还原成生成前的版本。</p>' : '')
             . '<table class="w-full text-sm"><thead><tr class="bg-slate-50 text-slate-500">'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">标题</th>'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">类型</th>'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">slug</th>'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">文件</th>'
+            . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">审核</th>'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">操作</th></tr></thead><tbody>';
         foreach ($index as $en) {
             if ($cType !== '' && (string) ($en['type'] ?? 'page') !== $cType) { continue; }
+            $rv = $reviewRows[$en['file']] ?? null;
+            $rvStatus = $rv['status'] ?? '';
             echo '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 border-b border-slate-100">' . e($en['title']) . '</td>'
                 . '<td class="px-4 py-2.5 border-b border-slate-100">' . e(typeName($en['type'])) . '</td>'
                 . '<td class="px-4 py-2.5 border-b border-slate-100">' . e($en['slug']) . '</td>'
                 . '<td class="px-4 py-2.5 border-b border-slate-100"><code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">' . e($en['file']) . '</code></td>'
-                . '<td class="px-4 py-2.5 border-b border-slate-100"><div class="flex items-center gap-2">'
+                . '<td class="px-4 py-2.5 border-b border-slate-100">';
+            if ($rvStatus === 'pending') {
+                echo '<div class="flex flex-wrap items-center gap-2"><span class="inline-block px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700">待审核</span>'
+                    . '<form method="post" class="m-0"><input type="hidden" name="do" value="review_approve"><input type="hidden" name="file" value="' . e($en['file']) . '"><button class="' . bc('sm-ok') . '">通过</button></form>'
+                    . '<form method="post" class="m-0" onsubmit="return miniConfirm(\'驳回后前台会还原成生成前的内容，确认？\')"><input type="hidden" name="do" value="review_reject"><input type="hidden" name="file" value="' . e($en['file']) . '"><button class="' . bc('sm-danger') . '">驳回</button></form></div>';
+            } elseif ($rvStatus === 'approved') {
+                echo '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">已审核</span>';
+            } else {
+                echo '<span class="text-xs text-slate-300">—</span>';
+            }
+            echo '</td><td class="px-4 py-2.5 border-b border-slate-100"><div class="flex items-center gap-2">'
                 . '<a href="index.php?a=edit&file=' . urlencode($en['file']) . '"><button class="' . bc('sm') . '">编辑</button></a>';
             if (str_contains($en['file'], '/')) {
                 echo '<form method="post" onsubmit="return miniConfirm(\'确认删除？\')" class="m-0"><input type="hidden" name="do" value="delete_content">'

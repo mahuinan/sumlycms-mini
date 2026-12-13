@@ -185,6 +185,26 @@ function drafts(): array {
     return is_array($d) ? $d : [];
 }
 function saveDrafts(array $d): void { FileWriter::writeJson('temp', 'ai_draft.json', $d); }
+function reviewState(): array {
+    $d = json_decode(FileWriter::read('temp', 'review_state.json'), true);
+    return is_array($d) ? $d : [];
+}
+function saveReviewState(array $s): void { FileWriter::writeJson('temp', 'review_state.json', $s); }
+/** 记录一条生成内容为待审核；重复生成时保留最初的原文备份，便于驳回回到生成前。 */
+function markReviewPending(string $file, string $backup): void {
+    $s = reviewState();
+    $prev = $s[$file] ?? [];
+    $s[$file] = [
+        'status' => 'pending',
+        'time' => date('Y-m-d H:i:s'),
+        'backup' => (!empty($prev['backup']) ? $prev['backup'] : $backup),
+    ];
+    saveReviewState($s);
+}
+function markReviewApproved(string $file): void {
+    $s = reviewState();
+    if (isset($s[$file])) { $s[$file]['status'] = 'approved'; saveReviewState($s); }
+}
 function findByFile(string $file): ?array {
     global $index;
     foreach ($index as $en) { if ($en['file'] === $file) { return $en; } }
@@ -1403,6 +1423,7 @@ if (Env::requestMethod() === 'POST') {
             }
             FileWriter::write('content', $file, MarkdownFrontmatter::build($meta, (string) ($_POST['body'] ?? '')));
             markManual($file, true);
+            markReviewApproved($file);
             Cache::clear();
             // 接受草稿后清除对应草稿
             $d = drafts(); unset($d[$file]); saveDrafts($d);
@@ -2125,18 +2146,19 @@ if (Env::requestMethod() === 'POST') {
                 $en = findByFile((string) $file);
                 if (!$en) { continue; }
                 if (!$force && !empty($flags[$file])) { $skipped++; continue; }
-                $doc = MarkdownFrontmatter::parse(FileWriter::read('content', (string) $file));
+                $oldRaw = FileWriter::read('content', (string) $file);
+                $doc = MarkdownFrontmatter::parse($oldRaw);
                 try {
                     $prompt = aiPrompt((string) $en['type'], $site, $doc['meta']['title']);
                     $prompt .= \Mini\Rules::globalPrompt();
                     $text = $client->generate($prompt);
                     if ((string) $en['type'] === 'home') { $text = parseHomeCopy($text); }
-                    $d[$file] = [
-                        'title'   => $doc['meta']['title'],
-                        'summary' => $doc['meta']['summary'],
-                        'body'    => $text,
-                        'time'    => date('Y-m-d H:i:s'),
-                    ];
+                    $meta = $doc['meta'];
+                    FileWriter::write('content', (string) $file, MarkdownFrontmatter::build($meta, $text));
+                    markManual((string) $file, false);
+                    markReviewPending((string) $file, $oldRaw);
+                    Cache::clear();
+                    unset($d[$file]);
                     $generated++;
                 } catch (Throwable $ex) {
                     $d[$file] = ['error' => $ex->getMessage(), 'time' => date('Y-m-d H:i:s')];
@@ -2146,7 +2168,7 @@ if (Env::requestMethod() === 'POST') {
             if (($_POST['format'] ?? '') === 'json') {
                 jsonOut(['ok' => true, 'generated' => $generated, 'skipped' => $skipped, 'errors' => count($targets) - $generated - $skipped]);
             }
-            go('index.php?a=ai&ok=gen&n=' . $generated . '&s=' . $skipped . '&tab=drafts');
+            go('index.php?a=ai&ok=gen&n=' . $generated . '&s=' . $skipped . '&tab=generate');
         case 'ai_accept':
             $file = (string) ($_POST['file'] ?? '');
             $d = drafts();
@@ -2187,6 +2209,20 @@ if (Env::requestMethod() === 'POST') {
             $file = (string) ($_POST['file'] ?? '');
             $d = drafts(); unset($d[$file]); saveDrafts($d);
             go('index.php?a=ai&ok=reject');
+        case 'review_approve':
+            $file = (string) ($_POST['file'] ?? '');
+            markReviewApproved($file);
+            go('index.php?a=content&ok=approved');
+        case 'review_reject':
+            $file = (string) ($_POST['file'] ?? '');
+            $s = reviewState();
+            if (isset($s[$file]) && !empty($s[$file]['backup']) && FileWriter::exists('content', $file)) {
+                FileWriter::write('content', $file, (string) $s[$file]['backup']);
+                unset($s[$file]); saveReviewState($s);
+                Cache::clear();
+                go('index.php?a=content&ok=reverted');
+            }
+            go('index.php?a=content&err=review_revert');
 
         // ===== GEO 增强 v1.1 =====
         case 'geo_health_check':
@@ -3558,7 +3594,7 @@ try {
 
 if (isset($_GET['ok'])) {
     $msgs = ['saved'=>'已保存','deleted'=>'已删除','uploaded'=>'图片已上传','pwd'=>'密码已修改',
-        'cache'=>'缓存已刷新','backup'=>'备份已生成','restore'=>'恢复完成','gen'=>'AI 生成完成',
+        'cache'=>'缓存已刷新','backup'=>'备份已生成','restore'=>'恢复完成','gen'=>'AI 生成完成，已更新到前台',
         'accept'=>'已采用并保存','acceptall'=>'已一键采纳全部草稿','reject'=>'已放弃草稿','scan'=>'扫描完成','build'=>'静态包已生成',
         'import'=>'内容已导入并发布到前台',
         'geo_checked'=>'GEO 体检完成','geo_saved'=>'GEO 字段已保存','geo_suggest'=>'AI 已生成 GEO 优化建议（待确认）',

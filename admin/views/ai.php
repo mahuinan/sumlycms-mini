@@ -36,7 +36,7 @@ use Mini\MarkdownFrontmatter;
             . ' · 行业：' . e($site['company']['industry'] ?: '未填写') . ' · 服务商：' . e($aiCfg['provider'] ?: '未配置') . '</p></div>';
         echo '<form method="post"><input type="hidden" name="do" value="ai_generate">';
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm overflow-x-auto">'
-            . '<h2 class="text-sm font-semibold text-slate-800 mb-4 pl-3 border-l-4 border-blue-600">批量生成（人工确认后才会写入）</h2>'
+            . '<h2 class="text-sm font-semibold text-slate-800 mb-4 pl-3 border-l-4 border-blue-600">批量生成（生成后直接更新前台）</h2>'
             . '<table class="w-full text-sm"><thead><tr class="bg-slate-50 text-slate-500">'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="aiCheckAll" class="w-4 h-4 accent-blue-600"> 全选</label></th>'
             . '<th class="text-left font-semibold px-4 py-2.5 border-b border-slate-200">标题</th>'
@@ -56,19 +56,18 @@ use Mini\MarkdownFrontmatter;
                     : '<span class="inline-block px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">可生成</span>')
                 . ' <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">' . $draft . '</span>'
                 . '</td>'
-                . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->available() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条（自动忽略跳过保护），结果仍需人工采纳">✦ 生成</button></td>'
+                . '<td class="px-4 py-2.5 border-b border-slate-100"><button type="submit" name="single_target" value="' . e($en['file']) . '"' . (!$client->available() ? ' disabled' : '') . ' class="' . bc('sm') . '" title="仅生成这一条，生成后直接更新前台">✦ 生成</button></td>'
                 . '</tr>';
         }
         echo '</tbody></table><div class="flex flex-wrap items-center gap-4 mt-4">'
             . '<button type="button" id="aiBatchRun" class="' . bc() . '">✦ 生成所选</button>'
             . '<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="force" value="1" class="w-4 h-4 accent-blue-600"> 强制重新生成（忽略跳过保护）</label>'
-            . '<button type="button" data-ai-goto="drafts" class="' . bc('sm-ghost') . '">🔍 查看草稿（' . $draftCount . '）</button>'
             . '</div>'
             . '<div id="aiBatchProgress" class="hidden mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">'
             . '<div id="aiBatchText">准备生成…</div>'
             . '<div class="mt-2 h-2 w-full rounded bg-blue-100 overflow-hidden"><div id="aiBatchBar" class="h-2 rounded bg-blue-600" style="width:0%"></div></div>'
             . '</div></div></form>'
-            . '<p class="text-xs text-slate-400 mt-3 mb-0">💡 生成按小批依次进行，进度会实时显示；AI 草稿不会直接上线，需逐条采纳或放弃。</p>'
+            . '<p class="text-xs text-slate-400 mt-3 mb-0">💡 生成按小批依次进行，进度会实时显示；生成完直接写入内容并更新前台，不用再逐条采纳。</p>'
             . '</div>'; // panel generate 结束
         echo '<div class="mini-ai-panel" data-panel="geo" style="display:none">';
         // ===== GEO 专项优化区块（v1.1，独立区块）=====
@@ -182,7 +181,7 @@ btns.forEach(function(b){b.addEventListener("click",function(){show(b.getAttribu
 var q={ok:"",tab:"",err:""};
 try{var s=new URL(location.href).searchParams;q.ok=s.get("ok")||"";q.tab=s.get("tab")||"";q.err=s.get("err")||"";}catch(e){}
 var last=q.tab||"";
-if(!last&&(q.ok==="gen"||q.ok==="accept"||q.ok==="reject"||q.err==="accept")){last="drafts";}
+if(!last&&(q.ok==="accept"||q.ok==="reject"||q.err==="accept")){last="drafts";}
 if(!last&&(q.ok==="geo_suggest"||q.ok==="geo_accept"||q.ok==="geo_reject"||q.err==="geo_accept")){last="geo";}
 if(!last){try{last=sessionStorage.getItem("miniAiTab")||"generate";}catch(e){last="generate";}}
 var ok=false;btns.forEach(function(b){if(b.getAttribute("data-tab")===last){ok=true;}});
@@ -220,10 +219,9 @@ if(batchBtn){
     progWrap.classList.remove("hidden");
     function run(){
       if(i>=picked.length){
-        progText.textContent="生成完成：成功 "+gen+" 条，跳过 "+skip+" 条，失败 "+fail+" 条。正在打开草稿…";
+        progText.textContent="生成完成：成功 "+gen+" 条，跳过 "+skip+" 条，失败 "+fail+" 条。前台已更新。";
         progBar.style.width="100%";
-        show("drafts",true);
-        location.href="index.php?a=ai&ok=gen&n="+gen+"&s="+skip+"&tab=drafts";
+        location.href="index.php?a=ai&ok=gen&n="+gen+"&s="+skip+"&tab=generate";
         return;
       }
       var batch=picked.slice(i,i+batchSize);
