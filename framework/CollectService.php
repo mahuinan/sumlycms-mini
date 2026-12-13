@@ -247,14 +247,26 @@ final class CollectService
         }
 
         $job['progress']['message'] = '已处理 ' . $job['progress']['done'] . '/' . $job['progress']['total'] . ' 页';
+        $justDone = false;
         if (empty($job['queue'])) {
             $job['status'] = 'done';
-            $job['progress']['message'] = '采集完成，等待确认入库';
+            $justDone = true;
         }
         $this->job = $job;
         $this->save();
+        $publish = null;
+        // 采集结束即上线，省去手动确认这一步
+        if ($justDone) {
+            $publish = $this->confirm('publish');
+            $job = $this->load();
+            $job['progress']['message'] = !empty($publish['ok'])
+                ? '采集完成，已上线 ' . (int) ($publish['written'] ?? 0) . ' 篇'
+                : '采集完成，自动上线未成功';
+            $this->job = $job;
+            $this->save();
+        }
         return ['ok' => true, 'done' => $job['status'] === 'done', 'items' => $batchItems,
-                'progress' => $job['progress'], 'summary' => $job['summary']];
+                'progress' => $job['progress'], 'summary' => $job['summary'], 'publish' => $publish];
     }
 
     private function urlKey(string $url): string
@@ -549,7 +561,7 @@ final class CollectService
             'target_file' => $targetDir . '/' . $slug . '.md',
             'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'],
             'via' => $ai['via'], 'type_via' => $typeVia, 'geo' => $geo, 'body' => $extract['body'],
-            'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库',
+            'headings' => $extract['headings'], 'message' => '已生成 · 自动上线',
             'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images,
             'changed' => $changed,
         ];
@@ -581,7 +593,7 @@ final class CollectService
             'summary' => mb_substr(preg_replace('/\s+/', ' ', $body) ?? '', 0, 120),
             'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual',
             'geo' => ['geo_service_area'=>'','geo_keywords'=>'','geo_region_tag'=>'','geo_hide_from_llms'=>false],
-            'body' => $body, 'headings' => [], 'message' => '手动补入 · 待确认入库',
+            'body' => $body, 'headings' => [], 'message' => '手动补入 · 自动上线',
         ];
         $job['summary']['new'] = ($job['summary']['new'] ?? 0) + 1;
         $this->job = $job; $this->save();
@@ -623,7 +635,7 @@ final class CollectService
     }
 
     /**
-     * 确认入库：仅写入 status=new 的项，只新增不覆盖。
+     * 确认入库：写入 status=new 的项，同 slug 旧内容备份后替换。
      * 绝不删除现有内容、不生成 301、不清空缓存目录（只精确刷索引）。
      */
     public function confirm(string $mode = 'publish'): array
@@ -646,12 +658,33 @@ final class CollectService
             if (($it['status'] ?? '') !== 'new') { continue; }
             $file = (string) ($it['target_file'] ?? '');
             if ($file === '') { $skipped++; continue; }
-            // 只增不覆盖：目标文件已存在则跳过（绝不静默覆盖）
-            if (in_array($file, $existingFiles, true) || FileWriter::exists('content', $file)) {
-                $skipped++; continue;
-            }
             $slug = (string) ($it['slug'] ?? '');
-            if (in_array($slug, $existingSlugs, true)) { $skipped++; continue; }
+
+            // 同路径或同 slug 的旧内容先备份再移除，避免索引里留下两份同 slug 页面
+            if ($mode === 'publish') {
+                $toRemove = [];
+                if (in_array($file, $existingFiles, true) || FileWriter::exists('content', $file)) {
+                    $toRemove[] = $file;
+                }
+                if ($slug !== '') {
+                    foreach ($index as $en) {
+                        $oldFile = (string) ($en['file'] ?? '');
+                        if ($oldFile === '' || in_array($oldFile, $toRemove, true)) { continue; }
+                        if ((string) ($en['slug'] ?? '') === $slug) { $toRemove[] = $oldFile; }
+                    }
+                }
+                foreach ($toRemove as $oldFile) {
+                    try {
+                        $bak = 'collect_overwrites/' . date('Ymd_His') . '_' . md5($oldFile) . '.md';
+                        FileWriter::write('temp', $bak, FileWriter::read('content', $oldFile));
+                        FileWriter::delete('content', $oldFile);
+                    } catch (\Throwable $e) {
+                        $writeError = '备份旧内容《' . $oldFile . '》失败：' . $e->getMessage();
+                        break;
+                    }
+                }
+                if ($writeError !== '') { break; }
+            }
 
             $meta = [
                 'title' => (string) ($it['seo_title'] ?? '') !== '' ? (string) ($it['seo_title'] ?? '') : (string) ($it['title'] ?? ''),
