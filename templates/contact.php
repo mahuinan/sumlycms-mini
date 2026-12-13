@@ -16,15 +16,27 @@ echo $page['html'];
 
   <div class="contact-card" style="margin-top:24px">
     <ul class="info-list">
-      <li><b>电话</b><?php 
-echo $e(isset($co['phone']) ? $co['phone'] : '');
-?></li>
-      <li><b>邮箱</b><?php 
-echo $e(isset($co['email']) ? $co['email'] : '');
-?></li>
-      <li><b>地址</b><?php 
-echo $e(isset($co['address']) ? $co['address'] : '');
-?></li>
+      <?php 
+if (!empty($co['phone'])) {
+    ?><li><b>电话</b><?php 
+    echo $e($co['phone']);
+    ?></li><?php 
+}
+?>
+      <?php 
+if (!empty($co['email'])) {
+    ?><li><b>邮箱</b><?php 
+    echo $e($co['email']);
+    ?></li><?php 
+}
+?>
+      <?php 
+if (!empty($co['address'])) {
+    ?><li><b>地址</b><?php 
+    echo $e($co['address']);
+    ?></li><?php 
+}
+?>
       <?php 
 if (!empty($co['service_area'])) {
     ?><li><b>服务地区</b><?php 
