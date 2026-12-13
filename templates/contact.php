@@ -11,9 +11,9 @@ $social = $site['social'] ?? [];
 
   <div class="contact-card" style="margin-top:24px">
     <ul class="info-list">
-      <li><b>电话</b><?= $e($co['phone'] ?? '') ?></li>
-      <li><b>邮箱</b><?= $e($co['email'] ?? '') ?></li>
-      <li><b>地址</b><?= $e($co['address'] ?? '') ?></li>
+      <?php if (!empty($co['phone'])): ?><li><b>电话</b><?= $e($co['phone']) ?></li><?php endif; ?>
+      <?php if (!empty($co['email'])): ?><li><b>邮箱</b><?= $e($co['email']) ?></li><?php endif; ?>
+      <?php if (!empty($co['address'])): ?><li><b>地址</b><?= $e($co['address']) ?></li><?php endif; ?>
       <?php if (!empty($co['service_area'])): ?><li><b>服务地区</b><?= $e($co['service_area']) ?></li><?php endif; ?>
       <?php if (!empty($social['qq'])): ?><li><b>QQ</b><?= $e($social['qq']) ?></li><?php endif; ?>
       <?php if (!empty($social['whatsapp'])): ?><li><b>WhatsApp</b><?= $e($social['whatsapp']) ?></li><?php endif; ?>
