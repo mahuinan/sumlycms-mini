@@ -9,8 +9,6 @@
 return array (
   'rules' => 
   array (
-    '1.0.17' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
-    '1.0.18' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
     '1.0.19' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
     '1.0.20' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
     '1.0.22' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
@@ -19,5 +17,7 @@ return array (
     '1.0.25' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
     '1.0.26' => 'fda8d7f5a3fff107e58c285c97567d7f6b12b767f1afe4597c5a9e55ffcdf6fb',
     '1.0.27' => '362ea9ea6c48301fb90deda6a380d2ae36f6c4a2ef62e8eb579c585d5af28023',
+    '1.0.28' => '362ea9ea6c48301fb90deda6a380d2ae36f6c4a2ef62e8eb579c585d5af28023',
+    '1.0.29' => '362ea9ea6c48301fb90deda6a380d2ae36f6c4a2ef62e8eb579c585d5af28023',
   ),
 );

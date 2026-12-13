@@ -188,6 +188,31 @@ function saveDrafts($d)
 {
     FileWriter::writeJson('temp', 'ai_draft.json', $d);
 }
+function reviewState()
+{
+    $d = json_decode(FileWriter::read('temp', 'review_state.json'), true);
+    return is_array($d) ? $d : [];
+}
+function saveReviewState($s)
+{
+    FileWriter::writeJson('temp', 'review_state.json', $s);
+}
+/** 记录一条生成内容为待审核；重复生成时保留最初的原文备份，便于驳回回到生成前。 */
+function markReviewPending($file, $backup)
+{
+    $s = reviewState();
+    $prev = isset($s[$file]) ? $s[$file] : [];
+    $s[$file] = ['status' => 'pending', 'time' => date('Y-m-d H:i:s'), 'backup' => !empty($prev['backup']) ? $prev['backup'] : $backup];
+    saveReviewState($s);
+}
+function markReviewApproved($file)
+{
+    $s = reviewState();
+    if (isset($s[$file])) {
+        $s[$file]['status'] = 'approved';
+        saveReviewState($s);
+    }
+}
 function findByFile($file)
 {
     global $index;
@@ -1333,6 +1358,7 @@ if (Env::requestMethod() === 'POST') {
             }
             FileWriter::write('content', $file, MarkdownFrontmatter::build($meta, (string) (isset($_POST['body']) ? $_POST['body'] : '')));
             markManual($file, true);
+            markReviewApproved($file);
             Cache::clear();
             // 接受草稿后清除对应草稿
             $d = drafts();
@@ -2095,7 +2121,8 @@ if (Env::requestMethod() === 'POST') {
                     $skipped++;
                     continue;
                 }
-                $doc = MarkdownFrontmatter::parse(FileWriter::read('content', (string) $file));
+                $oldRaw = FileWriter::read('content', (string) $file);
+                $doc = MarkdownFrontmatter::parse($oldRaw);
                 try {
                     $prompt = aiPrompt((string) $en['type'], $site, $doc['meta']['title']);
                     $prompt .= \Mini\Rules::globalPrompt();
@@ -2103,7 +2130,12 @@ if (Env::requestMethod() === 'POST') {
                     if ((string) $en['type'] === 'home') {
                         $text = parseHomeCopy($text);
                     }
-                    $d[$file] = ['title' => $doc['meta']['title'], 'summary' => $doc['meta']['summary'], 'body' => $text, 'time' => date('Y-m-d H:i:s')];
+                    $meta = $doc['meta'];
+                    FileWriter::write('content', (string) $file, MarkdownFrontmatter::build($meta, $text));
+                    markManual((string) $file, false);
+                    markReviewPending((string) $file, $oldRaw);
+                    Cache::clear();
+                    unset($d[$file]);
                     $generated++;
                 } catch (\Exception $ex) {
                     $d[$file] = ['error' => $ex->getMessage(), 'time' => date('Y-m-d H:i:s')];
@@ -2113,7 +2145,7 @@ if (Env::requestMethod() === 'POST') {
             if ((isset($_POST['format']) ? $_POST['format'] : '') === 'json') {
                 jsonOut(['ok' => true, 'generated' => $generated, 'skipped' => $skipped, 'errors' => count($targets) - $generated - $skipped]);
             }
-            go('index.php?a=ai&ok=gen&n=' . $generated . '&s=' . $skipped . '&tab=drafts');
+            go('index.php?a=ai&ok=gen&n=' . $generated . '&s=' . $skipped . '&tab=generate');
         case 'ai_accept':
             $file = (string) (isset($_POST['file']) ? $_POST['file'] : '');
             $d = drafts();
@@ -2164,6 +2196,21 @@ if (Env::requestMethod() === 'POST') {
             unset($d[$file]);
             saveDrafts($d);
             go('index.php?a=ai&ok=reject');
+        case 'review_approve':
+            $file = (string) (isset($_POST['file']) ? $_POST['file'] : '');
+            markReviewApproved($file);
+            go('index.php?a=content&ok=approved');
+        case 'review_reject':
+            $file = (string) (isset($_POST['file']) ? $_POST['file'] : '');
+            $s = reviewState();
+            if (isset($s[$file]) && !empty($s[$file]['backup']) && FileWriter::exists('content', $file)) {
+                FileWriter::write('content', $file, (string) $s[$file]['backup']);
+                unset($s[$file]);
+                saveReviewState($s);
+                Cache::clear();
+                go('index.php?a=content&ok=reverted');
+            }
+            go('index.php?a=content&err=review_revert');
         // ===== GEO 增强 v1.1 =====
         case 'geo_health_check':
             $report = geoHealth($site);
@@ -3438,7 +3485,7 @@ try {
     /* 静默跳过 */
 }
 if (isset($_GET['ok'])) {
-    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成', 'accept' => '已采用并保存', 'acceptall' => '已一键采纳全部草稿', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效', 'content_checked' => '已向总站检查内容资产', 'content_applied' => '内容资产已更新', 'content_merged' => '总站新增条目已合入'];
+    $msgs = ['saved' => '已保存', 'deleted' => '已删除', 'uploaded' => '图片已上传', 'pwd' => '密码已修改', 'cache' => '缓存已刷新', 'backup' => '备份已生成', 'restore' => '恢复完成', 'gen' => 'AI 生成完成，已更新到前台', 'accept' => '已采用并保存', 'acceptall' => '已一键采纳全部草稿', 'reject' => '已放弃草稿', 'scan' => '扫描完成', 'build' => '静态包已生成', 'import' => '内容已导入并发布到前台', 'geo_checked' => 'GEO 体检完成', 'geo_saved' => 'GEO 字段已保存', 'geo_suggest' => 'AI 已生成 GEO 优化建议（待确认）', 'geo_accept' => 'GEO 建议已采纳并写入', 'geo_reject' => '已放弃 GEO 建议', 'seo_scanned' => '全站页面 SEO 体检完成', 'rules_saved' => '系统规则已保存，前台与 AI 立即按新规则生成', 'mode_ok' => '运行模式已切换（不改动任何内容数据）', 'mode_err' => '运行模式切换失败：模式不存在或配置写入失败', 'admin_added' => '管理员已添加', 'admin_changed' => '管理员密码已修改', 'admin_removed' => '管理员已删除', 'admin_toggled' => '管理员状态已切换', 'license_requested' => '激活挑战已创建，请按页面提示完成域名验证', 'license_activated' => '授权已激活并通过本地验签', 'license_synced' => '授权状态已同步', 'license_verified' => '在线状态验证完成', 'license_cleared' => '本机授权已清除', 'license_activation_cleared' => '已放弃当前验证挑战', 'update_checked' => '已联网重新检查更新清单', 'update_applied' => '在线更新完成', 'update_rolled_back' => '已从升级备份回滚程序文件', 'update_source_saved' => '更新源已保存，下次检查立即生效', 'content_checked' => '已向总站检查内容资产', 'content_applied' => '内容资产已更新', 'content_merged' => '总站新增条目已合入'];
     $flash = '<div class="flex items-start gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-700">' . '<span class="font-bold">✓</span><div><div>' . (isset($msgs[$_GET['ok']]) ? $msgs[$_GET['ok']] : '完成') . (isset($_GET['m']) ? ' · ' . e((string) $_GET['m']) : '');
     if (isset($_GET['n']) && !isset($_GET['avg'])) {
         $flash .= '（' . e($_GET['n']) . ' 项';
