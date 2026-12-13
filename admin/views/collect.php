@@ -287,7 +287,7 @@ use Mini\CollectService;
                     '</div>'+
                   '</div>'+
                   '<div class="text-xs text-slate-500 mt-1">摘要：'+esc(it.summary||'')+'</div>'+
-                  '<div class="text-xs text-slate-400 mt-1">来源：'+esc(it.url||'')+' · SEO提炼：'+esc(it.via==='ai'?'AI':'规则')+' · GEO关键词：'+(geoTxt||'—')+'</div>'+
+                  '<div class="text-xs text-slate-400 mt-1">来源：'+esc(it.url||'')+' · SEO提炼：'+esc(it.via==='ai'?'AI':'规则')+' · 类型判定：'+esc(it.type_via==='ai'?'AI':(it.type_via==='manual'?'手动':'规则'))+' · GEO关键词：'+(geoTxt||'—')+'</div>'+
                   '<div class="mini-item-form hidden mt-3 space-y-2 text-sm">'+
                     '<input class="form-input f-title" value="'+esc(it.title)+'" placeholder="标题">'+
                     '<input class="form-input f-summary" value="'+esc(it.summary||'')+'" placeholder="摘要/SEO描述">'+
