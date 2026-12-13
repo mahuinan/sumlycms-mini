@@ -35,7 +35,7 @@ $aiOn = AIClient::fromConfig($config)->available();
           <span class="text-slate-300">→</span>
           <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-400" id="step2Chip">② 采集进度</span>
           <span class="text-slate-300">→</span>
-          <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-400" id="step3Chip">③ 确认入库</span>
+          <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-400" id="step3Chip">③ 自动上线</span>
         </div>
 
         <!-- 上次任务提示：done 状态不再隐藏输入表单，历史结果仍可按需查看 -->
@@ -149,15 +149,7 @@ echo bc('sm-ghost');
           </div>
           <div id="collectItems" class="space-y-2 mb-5"></div>
           <div class="border-t border-slate-100 pt-4">
-            <div class="flex items-center gap-4 mb-4 text-sm">
-              <span class="font-semibold text-slate-700">⚡ 发布选项：</span>
-              <label class="flex items-center gap-1.5"><input type="radio" name="publish_mode" value="publish" checked class="rounded"> 直接发布</label>
-              <label class="flex items-center gap-1.5"><input type="radio" name="publish_mode" value="draft" class="rounded"> 保存为草稿</label>
-            </div>
-            <button id="collectConfirmBtn" type="button" class="<?php 
-echo bc('ok');
-?>">✅ 确认并入库</button>
-            <span class="text-xs text-slate-400 ml-2">内容写入本站；原站始终未被触碰、不受任何影响。</span>
+            <div class="text-xs text-slate-400">采集完成即自动写入本站，无需确认。同 slug 的旧内容会先备份到 temp/collect_overwrites/ 再替换，原站始终未被触碰。</div>
             <div id="collectConfirmMsg" class="mt-3 text-sm"></div>
           </div>
         </div>
@@ -311,8 +303,8 @@ echo bc('sm');
               var items=(r.items||[]).filter(function(it){return it.status==='new';});
               var box=$('collectItems');
               if(!items.length){
-                var anyPub=(r.items||[]).some(function(it){return it.status==='published';});
-                box.innerHTML='<div class="text-slate-400 text-sm">'+(anyPub?'✅ 本批内容已全部入库，可点击下方「重新开始」采集下一个网站。':'没有可入库的新内容。')+'</div>';
+                var pubCount=(r.items||[]).filter(function(it){return it.status==='published';}).length;
+                box.innerHTML='<div class="text-emerald-600 text-sm">'+(pubCount?'✅ 本批 '+pubCount+' 篇已自动上线，前台已更新，可点「重新开始」采集下一个网站。':'没有可入库的新内容。')+'</div>';
                 return;
               }
               box.innerHTML = items.map(function(it,i){
@@ -373,28 +365,6 @@ echo bc('sm-ok');
               });
             });
           }
-
-          // 确认入库
-          $('collectConfirmBtn').addEventListener('click', function(){
-            var mode=document.querySelector('input[name=publish_mode]:checked').value;
-            var btn=this; btn.disabled=true;
-            $('collectConfirmMsg').innerHTML='<span class="text-slate-500">正在写入本站…</span>';
-            post({do:'collect_confirm', publish_mode:mode}, function(r){
-              btn.disabled=false;
-              if(!r.ok){
-                // 后端回传具体原因（如目录权限），全部失败时给出明确指引
-                var msg = r.error || '入库失败，请重试';
-                var head = (r.written>0) ? '⚠️ 部分成功：已写入 '+r.written+' 篇，但随后失败。' : '❌ 入库失败。';
-                $('collectConfirmMsg').innerHTML='<span class="text-red-600">'+head+'<br>'+esc(msg)+'</span>';
-                return;
-              }
-              var tip = mode==='draft' ? '已保存 '+r.written+' 篇到草稿区' : '已发布 '+r.written+' 篇内容到本站';
-              if(r.skipped>0) tip += '，跳过 '+r.skipped+' 篇（已存在，未覆盖）';
-              $('collectConfirmMsg').innerHTML='<span class="text-emerald-700 font-medium">✅ '+esc(tip)+'。原站未受任何影响。</span>';
-              // 刷新清单：已入库项在后端已标记 published，前端清单应即时清空，避免重复确认
-              setTimeout(renderResult, 150);
-            });
-          });
 
           // 返回输入网址：只切视图，不清理任务历史
           $('collectBackBtn').addEventListener('click', function(){

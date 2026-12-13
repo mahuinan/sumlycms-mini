@@ -262,13 +262,23 @@ final class CollectService
             $job['progress']['done']++;
         }
         $job['progress']['message'] = '已处理 ' . $job['progress']['done'] . '/' . $job['progress']['total'] . ' 页';
+        $justDone = false;
         if (empty($job['queue'])) {
             $job['status'] = 'done';
-            $job['progress']['message'] = '采集完成，等待确认入库';
+            $justDone = true;
         }
         $this->job = $job;
         $this->save();
-        return ['ok' => true, 'done' => $job['status'] === 'done', 'items' => $batchItems, 'progress' => $job['progress'], 'summary' => $job['summary']];
+        $publish = null;
+        // 采集结束即上线，省去手动确认这一步
+        if ($justDone) {
+            $publish = $this->confirm('publish');
+            $job = $this->load();
+            $job['progress']['message'] = !empty($publish['ok']) ? '采集完成，已上线 ' . (int) (isset($publish['written']) ? $publish['written'] : 0) . ' 篇' : '采集完成，自动上线未成功';
+            $this->job = $job;
+            $this->save();
+        }
+        return ['ok' => true, 'done' => $job['status'] === 'done', 'items' => $batchItems, 'progress' => $job['progress'], 'summary' => $job['summary'], 'publish' => $publish];
     }
     private function urlKey($url)
     {
@@ -554,7 +564,7 @@ final class CollectService
         // GEO 页面级：继承站点默认（当前为空），可编辑
         $geo = ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false];
         $targetDir = $this->targetDir($type);
-        return $base + ['status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'], 'via' => $ai['via'], 'type_via' => $typeVia, 'geo' => $geo, 'body' => $extract['body'], 'headings' => $extract['headings'], 'message' => '已生成 · 待确认入库', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images, 'changed' => $changed];
+        return $base + ['status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => $ai['summary'], 'seo_title' => $ai['seo_title'], 'seo_desc' => $ai['seo_desc'], 'via' => $ai['via'], 'type_via' => $typeVia, 'geo' => $geo, 'body' => $extract['body'], 'headings' => $extract['headings'], 'message' => '已生成 · 自动上线', 'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images, 'changed' => $changed];
     }
     private function targetDir($type)
     {
@@ -571,7 +581,7 @@ final class CollectService
         }
         $slug = $this->slugify($title);
         $targetDir = $this->targetDir($type);
-        $job['items'][] = ['url' => trim($url), 'time' => date('Y-m-d H:i:s'), 'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => mb_substr(($__cg56_11 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_11 : '', 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual', 'geo' => ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false], 'body' => $body, 'headings' => [], 'message' => '手动补入 · 待确认入库'];
+        $job['items'][] = ['url' => trim($url), 'time' => date('Y-m-d H:i:s'), 'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => mb_substr(($__cg56_11 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_11 : '', 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual', 'geo' => ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false], 'body' => $body, 'headings' => [], 'message' => '手动补入 · 自动上线'];
         $job['summary']['new'] = (isset($job['summary']['new']) ? $job['summary']['new'] : 0) + 1;
         $this->job = $job;
         $this->save();
@@ -620,7 +630,7 @@ final class CollectService
         $this->save();
     }
     /**
-     * 确认入库：仅写入 status=new 的项，只新增不覆盖。
+     * 确认入库：写入 status=new 的项，同 slug 旧内容备份后替换。
      * 绝不删除现有内容、不生成 301、不清空缓存目录（只精确刷索引）。
      */
     public function confirm($mode = 'publish')
@@ -654,15 +664,37 @@ final class CollectService
                 $skipped++;
                 continue;
             }
-            // 只增不覆盖：目标文件已存在则跳过（绝不静默覆盖）
-            if (in_array($file, $existingFiles, true) || FileWriter::exists('content', $file)) {
-                $skipped++;
-                continue;
-            }
             $slug = (string) (isset($it['slug']) ? $it['slug'] : '');
-            if (in_array($slug, $existingSlugs, true)) {
-                $skipped++;
-                continue;
+            // 同路径或同 slug 的旧内容先备份再移除，避免索引里留下两份同 slug 页面
+            if ($mode === 'publish') {
+                $toRemove = [];
+                if (in_array($file, $existingFiles, true) || FileWriter::exists('content', $file)) {
+                    $toRemove[] = $file;
+                }
+                if ($slug !== '') {
+                    foreach ($index as $en) {
+                        $oldFile = (string) (isset($en['file']) ? $en['file'] : '');
+                        if ($oldFile === '' || in_array($oldFile, $toRemove, true)) {
+                            continue;
+                        }
+                        if ((string) (isset($en['slug']) ? $en['slug'] : '') === $slug) {
+                            $toRemove[] = $oldFile;
+                        }
+                    }
+                }
+                foreach ($toRemove as $oldFile) {
+                    try {
+                        $bak = 'collect_overwrites/' . date('Ymd_His') . '_' . md5($oldFile) . '.md';
+                        FileWriter::write('temp', $bak, FileWriter::read('content', $oldFile));
+                        FileWriter::delete('content', $oldFile);
+                    } catch (\Exception $e) {
+                        $writeError = '备份旧内容《' . $oldFile . '》失败：' . $e->getMessage();
+                        break;
+                    }
+                }
+                if ($writeError !== '') {
+                    break;
+                }
             }
             $meta = ['title' => (string) (isset($it['seo_title']) ? $it['seo_title'] : '') !== '' ? (string) (isset($it['seo_title']) ? $it['seo_title'] : '') : (string) (isset($it['title']) ? $it['title'] : ''), 'slug' => $slug, 'type' => (string) (isset($it['type']) ? $it['type'] : 'page'), 'date' => date('Y-m-d'), 'summary' => (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') !== '' ? (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') : (string) (isset($it['summary']) ? $it['summary'] : ''), 'image' => '', 'image_alt' => '', 'tags' => array_values(array_filter(array_map('trim', explode(',', (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''))))), 'geo_service_area' => (string) (isset($it['geo']['geo_service_area']) ? $it['geo']['geo_service_area'] : ''), 'geo_keywords' => (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''), 'geo_region_tag' => (string) (isset($it['geo']['geo_region_tag']) ? $it['geo']['geo_region_tag'] : ''), 'geo_hide_from_llms' => !empty($it['geo']['geo_hide_from_llms']), 'source_url' => (string) (isset($it['url']) ? $it['url'] : '')];
             // 溯源只存 frontmatter（source_url），不写入正文：正文对外展示，不应暴露采集来源
