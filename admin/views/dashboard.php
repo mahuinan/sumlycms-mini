@@ -166,7 +166,7 @@ use Mini\SeoAudit;
             echo '</div>';
         }
         echo '<div class="flex flex-wrap items-center gap-2 mt-3">'
-            . '<form method="post" class="m-0"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>'
+            . '<form method="post" class="m-0"><input type="hidden" name="scan_back" value="dashboard"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>'
             . ($seoIssues['total'] > 0 ? '<form method="post" class="m-0"><button name="do" value="seo_export" class="' . bc('sm-ghost') . '">📥 导出报告</button></form>' : '')
             . ($seoIssues['total'] > 0 ? '<button type="button" id="btnOneClickFix" class="' . bc('sm') . '" title="为全部内容类问题生成 AI 修复建议，确认后才写入">⚡ 一键优化</button>' : '')
             . '<a href="index.php?a=content"><button class="' . bc('sm-ghost') . '">前往内容管理</button></a>'

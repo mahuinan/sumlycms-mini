@@ -42,7 +42,7 @@ use Mini\InternalLink;
             . '<div><h2 class="text-base font-semibold text-slate-800 m-0">🩺 SEO · GEO 诊断中心</h2>'
             . '<p class="text-xs text-slate-500 mt-1 mb-0">全站问题清单 + 知识缺口诊断 · 所有结论均为系统规则计算，不代表 AI 平台的实际引用</p></div>'
             . '<div class="flex gap-2 flex-wrap">'
-            . '<form method="post" class="m-0"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>'
+            . '<form method="post" class="m-0"><input type="hidden" name="scan_back" value="seo"><button name="do" value="seo_scan_all" class="' . bc('sm') . '">🔍 一键全站体检</button></form>'
             . '<form method="post" class="m-0"><button name="do" value="kb_diagnose" class="' . bc('sm-ghost') . '">🧠 知识诊断</button></form>'
             . (($__seoIssues['total'] ?? 0) > 0 ? '<form method="post" class="m-0"><button name="do" value="seo_export" class="' . bc('sm-ghost') . '">📥 导出报告</button></form>' : '')
             . '</div></div>';
