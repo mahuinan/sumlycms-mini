@@ -79,6 +79,20 @@ final class CollectService
     }
 
     /**
+     * 判断是否为站点首页（用于区分"全站采集"与"只采具体页"）。
+     * 空 path、/、以及 index/default 入口页都视为首页；
+     * 像 /web_dw.php、/pricing.php 这类明确页面则视为具体页。
+     */
+    private function isHomePage(string $url): bool
+    {
+        $path = strtolower((string) (parse_url($url, PHP_URL_PATH) ?? ''));
+        $path = rtrim($path, '/');
+        if ($path === '') { return true; }
+        $base = basename($path);
+        return in_array($base, ['index.php', 'index.html', 'index.htm', 'default.php', 'default.aspx', 'home.php'], true);
+    }
+
+    /**
      * 开始采集：抓取首页发现同域公开 URL，建立任务队列。
      * 严格遵守 robots.txt（respect_robots 强制 true），排除后台路径。
      */
@@ -116,6 +130,10 @@ final class CollectService
         }
 
         $queue = [];
+        // 具体页面模式：用户输入的是明确页面（如 /web_dw.php）而非首页时，只采这一页。
+        // 不再用 sitemap 全站清单覆盖——此前只要源站有 sitemap，就把整站 URL 当队列，
+        // 导致输入 web_dw.php 却先采了 sitemap 里排在前面的 pricing.php。
+        $singlePageMode = !$this->isHomePage($source) && $opts['url_list'] === '';
         // B1 批量 URL 模式：直接采用用户提供的 URL 列表（每行一个），跳过站点发现
         if ($opts['url_list'] !== '') {
             $sourceHost = strtolower((string) parse_url($source, PHP_URL_HOST));
@@ -127,8 +145,13 @@ final class CollectService
                 $queue[] = ['url' => $u, 'depth' => 0];
             }
             $sourceLabel = '批量 URL（' . count($queue) . ' 条）';
+        } elseif ($singlePageMode) {
+            // 只采用户输入的具体页面，不做 sitemap 发现、不补其它页面
+            // source_url 必须保持纯 URL：前端会把它回填到输入框，加后缀会导致下次采集 URL 非法
+            $queue[] = ['url' => $source, 'depth' => 0];
+            $sourceLabel = $source;
         } else {
-            // 先尝试 sitemap 清单，再回退首页链接发现
+            // 首页：先尝试 sitemap 清单，再回退首页链接发现
             $sitemapUrls = $fetcher->loadSitemapUrls($source);
             if (!empty($sitemapUrls)) {
                 foreach ($sitemapUrls as $u) { $queue[] = ['url' => $u, 'depth' => 0]; }
@@ -149,7 +172,8 @@ final class CollectService
         }
 
         // B1 目录前缀过滤：仅保留 path 以指定前缀开头的 URL
-        if ($opts['path_prefix'] !== '') {
+        // 具体页面模式（单页）下跳过，避免用户填的前缀把唯一目标页过滤掉导致空队列
+        if ($opts['path_prefix'] !== '' && !$singlePageMode) {
             $prefix = '/' . trim($opts['path_prefix'], '/');
             $queue = array_values(array_filter($queue, static function ($q) use ($prefix) {
                 $path = (string) (parse_url((string) $q['url'], PHP_URL_PATH) ?? '/');
