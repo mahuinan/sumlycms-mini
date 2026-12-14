@@ -1751,6 +1751,44 @@ if (Env::requestMethod() === 'POST') {
                 }
             }
             go('index.php?a=seo&ok=' . ($__done ? 'fix_adopted' : 'fix_bad'));
+        case 'seo_fix_adopt_all':
+            // SEO 修复建议：一键采纳全部待审草稿，逐条写回内容，非法项跳过，最后统一清缓存
+            $__draft = json_decode(FileWriter::read('temp', 'seo_ai_fix.json'), true);
+            $__okN = 0;
+            $__failN = 0;
+            if (is_array($__draft) && !empty($__draft['items'])) {
+                foreach ($__draft['items'] as $__k => $__item) {
+                    if (!is_array($__item) || (isset($__item['status']) ? $__item['status'] : '') !== 'pending') {
+                        continue;
+                    }
+                    $__file = (string) (isset($__item['file']) ? $__item['file'] : '');
+                    $__field = (string) (isset($__item['field']) ? $__item['field'] : '');
+                    $__new = (string) (isset($__item['new']) ? $__item['new'] : '');
+                    if ($__file === '' || $__new === '' || !in_array($__field, ['title', 'summary', 'body'], true) || !FileWriter::exists('content', $__file)) {
+                        $__failN++;
+                        continue;
+                    }
+                    $__doc = MarkdownFrontmatter::parse(FileWriter::read('content', $__file));
+                    $__meta = isset($__doc['meta']) ? $__doc['meta'] : [];
+                    $__body = (string) (isset($__doc['body']) ? $__doc['body'] : '');
+                    if ($__field === 'body') {
+                        $__body = \Mini\Rules::complianceFix($__new);
+                    } else {
+                        $__meta[$__field] = mb_substr(trim(\Mini\Rules::complianceFix($__new)), 0, 300);
+                    }
+                    FileWriter::write('content', $__file, MarkdownFrontmatter::build($__meta, $__body));
+                    markManual($__file, true);
+                    seoSaveScore($__file, SeoAudit::audit($__meta, $__body, $site));
+                    $__draft['items'][$__k]['status'] = 'adopted';
+                    $__okN++;
+                }
+                FileWriter::writeJson('temp', 'seo_ai_fix.json', $__draft);
+                if ($__okN > 0) {
+                    Cache::clear();
+                    seoRebuildIssues($site);
+                }
+            }
+            go('index.php?a=seo&ok=fix_adopt_all&n=' . $__okN . '&f=' . $__failN);
         case 'seo_fix_discard':
             // 忽略一条 AI 修复建议（仅改草稿状态，不写内容）
             $__idx = (int) (isset($_POST['idx']) ? $_POST['idx'] : -1);
