@@ -244,6 +244,16 @@ final class CollectService
                     : ($item['status'] === 'skipped' ? 'skipped' : 'failed'));
             $job['summary'][$bucket] = ($job['summary'][$bucket] ?? 0) + 1;
             $job['progress']['done']++;
+
+            // 价格页：把每个套餐拆成独立产品入库，价格写入字段。
+            // 主页面仍保留为套餐总览，套餐产品加前缀避免与同站其它页面 slug 撞车。
+            if (($item['status'] ?? '') === 'new' && !empty($item['plans'])) {
+                foreach ($this->planItems($item) as $pi) {
+                    $job['items'][] = $pi;
+                    $batchItems[] = $pi;
+                    $job['summary']['new'] = ($job['summary']['new'] ?? 0) + 1;
+                }
+            }
         }
 
         $job['progress']['message'] = '已处理 ' . $job['progress']['done'] . '/' . $job['progress']['total'] . ' 页';
@@ -378,8 +388,76 @@ final class CollectService
         // B3 内容指纹：正文归一化（去空白差异）后 md5，用于去重与增量比对
         $normalized = preg_replace('/\s+/u', '', $body) ?? $body;
         $fingerprint = md5($normalized);
+        // 价格套餐卡片：支持 .pricing-card 等常见结构，按卡片拆出套餐名 / 各档价格 / 配置
+        $plans = $this->extractPlans($xp);
         return ['title' => $title, 'h1' => $h1, 'headings' => $heads, 'body' => $body,
-                'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint];
+                'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint,
+                'plans' => $plans];
+    }
+
+    /**
+     * 从价格卡片提取套餐。找不到卡片时返回空数组，不影响普通页面采集。
+     * 每个套餐：name / price / price_term / price_options / specs / body
+     */
+    private function extractPlans(\DOMXPath $xp): array
+    {
+        $cards = $xp->query('//*[contains(concat(" ", normalize-space(@class), " "), " pricing-card ")]');
+        if (!$cards || $cards->length < 2) { return []; }
+        $plans = [];
+        foreach ($cards as $card) {
+            $name = '';
+            $hn = $xp->query('.//h5|.//h4|.//h3', $card)->item(0);
+            if ($hn) { $name = trim(preg_replace('/\s+/', ' ', $hn->textContent) ?? ''); }
+            if ($name === '') { continue; }
+            $subNode = $xp->query('.//*[contains(concat(" ", normalize-space(@class), " "), " plan-sub ")]', $card)->item(0);
+            $sub = $subNode ? trim(preg_replace('/\s+/', ' ', $subNode->textContent) ?? '') : '';
+
+            $prices = [];
+            foreach ($xp->query('.//*[contains(concat(" ", normalize-space(@class), " "), " price-item ")]', $card) as $pi) {
+                $termNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " term ")]', $pi)->item(0);
+                $amtNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " amount ")]', $pi)->item(0);
+                $term = $termNode ? trim(preg_replace('/\s+/', ' ', $termNode->textContent) ?? '') : '';
+                $amount = $amtNode ? trim(preg_replace('/\s+/', ' ', $amtNode->textContent) ?? '') : '';
+                if ($amount !== '') { $prices[] = ['term' => $term, 'amount' => $amount]; }
+            }
+            if (!$prices) { continue; }
+
+            $specs = [];
+            foreach ($xp->query('.//*[contains(concat(" ", normalize-space(@class), " "), " spec-item ")]', $card) as $si) {
+                $labelNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " label ")]', $si)->item(0);
+                $valNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " value ")]', $si)->item(0);
+                $label = $labelNode ? trim($labelNode->textContent) : '';
+                $val = $valNode ? trim($valNode->textContent) : '';
+                if ($label !== '' && $val !== '') { $specs[] = $label . '：' . $val; }
+            }
+
+            $options = [];
+            foreach ($prices as $p) {
+                $options[] = ($p['term'] !== '' ? $p['term'] . ' ' : '') . $p['amount'];
+            }
+            $body = '<h2>' . htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '套餐</h2>';
+            if ($sub !== '') {
+                $body .= '<p>' . htmlspecialchars($sub, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>';
+            }
+            if ($specs) {
+                $body .= '<h3>配置规格</h3><ul>';
+                foreach ($specs as $sp) {
+                    $body .= '<li>' . htmlspecialchars($sp, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+                }
+                $body .= '</ul>';
+            }
+            $body .= '<h3>价格方案</h3><p>' . htmlspecialchars(implode('；', $options), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>';
+
+            $plans[] = [
+                'name' => $name,
+                'price' => $prices[0]['amount'],
+                'price_term' => $prices[0]['term'],
+                'price_options' => implode(' / ', $options),
+                'specs' => implode('；', $specs),
+                'body' => $body,
+            ];
+        }
+        return $plans;
     }
 
     /** ASCII 化（不返回空值兜底，调用方决定兜底策略） */
@@ -563,8 +641,60 @@ final class CollectService
             'via' => $ai['via'], 'type_via' => $typeVia, 'geo' => $geo, 'body' => $extract['body'],
             'headings' => $extract['headings'], 'message' => '已生成 · 自动上线',
             'fingerprint' => $fingerprint, 'lastmod' => $lastmod, 'images' => $images,
+            'plans' => $extract['plans'] ?? [],
             'changed' => $changed,
         ];
+    }
+
+    /**
+     * 价格套餐 → 独立产品条目。
+     * 每条自带套餐名、价格、年限、配置，正文由卡片结构化生成，不复用整页概述。
+     */
+    private function planItems(array $parent): array
+    {
+        $baseSlug = (string) ($parent['slug'] ?? 'pricing');
+        $baseSlug = $baseSlug !== '' ? $baseSlug : 'pricing';
+        $url = (string) ($parent['url'] ?? '');
+        $out = [];
+        foreach (($parent['plans'] ?? []) as $i => $plan) {
+            if (!is_array($plan)) { continue; }
+            $name = trim((string) ($plan['name'] ?? ''));
+            if ($name === '') { continue; }
+            $slug = $baseSlug . '-' . ($i + 1);
+            $price = trim((string) ($plan['price'] ?? ''));
+            $options = trim((string) ($plan['price_options'] ?? ''));
+            $summaryText = $name . '方案';
+            if ($price !== '') { $summaryText .= '，' . $price . '起'; }
+            if ($options !== '') { $summaryText .= '。价格档位：' . $options; }
+            $summaryText = mb_substr($summaryText, 0, 160);
+            $out[] = [
+                'url' => $url,
+                'time' => date('Y-m-d H:i:s'),
+                'status' => 'new',
+                'title' => $name,
+                'type' => 'product',
+                'slug' => $slug,
+                'target_file' => 'products/' . $slug . '.md',
+                'summary' => $summaryText,
+                'seo_title' => $name . '方案 - ' . (string) ($parent['title'] ?? ''),
+                'seo_desc' => mb_substr($summaryText, 0, 155),
+                'via' => 'plan',
+                'type_via' => 'plan',
+                'geo' => $parent['geo'] ?? [],
+                'body' => (string) ($plan['body'] ?? ''),
+                'headings' => [],
+                'price' => $price,
+                'price_term' => (string) ($plan['price_term'] ?? ''),
+                'price_options' => $options,
+                'specs' => (string) ($plan['specs'] ?? ''),
+                'message' => '价格套餐 · 自动上线',
+                'fingerprint' => (string) ($parent['fingerprint'] ?? ''),
+                'lastmod' => (string) ($parent['lastmod'] ?? ''),
+                'images' => [],
+                'changed' => false,
+            ];
+        }
+        return $out;
     }
 
     private function targetDir(string $type): string
@@ -619,7 +749,7 @@ final class CollectService
         $job = $this->load();
         if (!isset($job['items'][$idx])) { return; }
         $it = &$job['items'][$idx];
-        foreach (['title','summary','seo_title','seo_desc','body'] as $k) {
+        foreach (['title','summary','seo_title','seo_desc','body','price','price_term','price_options','specs'] as $k) {
             if (isset($fields[$k])) { $it[$k] = (string) $fields[$k]; }
         }
         foreach (['geo_service_area','geo_keywords','geo_region_tag'] as $gk) {
@@ -700,6 +830,10 @@ final class CollectService
                 'geo_region_tag' => (string) ($it['geo']['geo_region_tag'] ?? ''),
                 'geo_hide_from_llms' => !empty($it['geo']['geo_hide_from_llms']),
                 'source_url'         => (string) ($it['url'] ?? ''),
+                'price'              => (string) ($it['price'] ?? ''),
+                'price_term'         => (string) ($it['price_term'] ?? ''),
+                'price_options'      => (string) ($it['price_options'] ?? ''),
+                'specs'              => (string) ($it['specs'] ?? ''),
             ];
             // 溯源只存 frontmatter（source_url），不写入正文：正文对外展示，不应暴露采集来源
             $body = (string) ($it['body'] ?? '');

@@ -20,6 +20,9 @@ $typeLabels = ['product'=>'Product 产品','service'=>'Service 服务','case'=>'
     <article>
       <a class="card" href="<?= $e($path($list_type . '/' . $item['meta']['slug'])) ?>" aria-label="<?= $e($item['meta']['title']) ?>" style="display:block;transition:transform .18s,border-color .18s;">
         <h3><?= $e($item['meta']['title']) ?></h3>
+        <?php if (trim((string) ($item['meta']['price'] ?? '')) !== ''): ?>
+          <div style="margin-top:6px;color:#dc2626;font-weight:700;font-size:.95rem"><?= $e($item['meta']['price']) ?><?php if (trim((string) ($item['meta']['price_term'] ?? '')) !== ''): ?> <span style="font-weight:400;color:#94a3b8;font-size:.78rem">/ <?= $e($item['meta']['price_term']) ?></span><?php endif; ?></div>
+        <?php endif; ?>
         <p><?= $e(mb_substr($item['meta']['summary'], 0, 90)) ?><?= mb_strlen($item['meta']['summary']) > 90 ? '…' : '' ?></p>
         <?php if ($item['meta']['date'] !== ''): ?>
           <div style="margin-top:12px;font-size:.76rem;color:#94a3b8"><time datetime="<?= $e($item['meta']['date']) ?>"><?= $e($item['meta']['date']) ?></time></div>
