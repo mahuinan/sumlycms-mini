@@ -144,7 +144,7 @@ use Mini\CollectService;
         (function(){
           var $ = function(id){return document.getElementById(id);};
           var esc = function(s){var d=document.createElement('div');d.textContent=(s==null?'':String(s));return d.innerHTML;};
-          var timer = null, editing = {}, prepTimer = null, prepStart = 0;
+          var timer = null, editing = {}, prepTimer = null, prepStart = 0, stepping = false;
 
           // 准备阶段进度条与计时
           function prepStartClock(){
@@ -212,9 +212,19 @@ use Mini\CollectService;
             });
           }
           function doStep(){
+            // 防并发：上一次 step 还没回来就不再发下一个，避免并发请求用旧快照覆盖任务状态
+            // （会导致文件已写入但状态退回 new、进度消息变成「自动上线未成功」）
+            if(stepping) return;
+            stepping = true;
             post({do:'collect_step', batch:3}, function(r){
-              if(!r.ok){ clearInterval(timer); return; }
-              if(r.done){ clearInterval(timer); timer=null; setTimeout(renderResult, 400); }
+              stepping = false;
+              // 任务已完成（含服务端已收尾）时无条件进结果页，避免卡在进度视图
+              if(r.ok && (r.done || r.already_done)){
+                clearInterval(timer); timer=null;
+                setTimeout(renderResult, 400);
+                return;
+              }
+              if(!r.ok){ clearInterval(timer); timer=null; setTimeout(renderResult, 400); return; }
             });
           }
           $('collectStartBtn').addEventListener('click', function(){
