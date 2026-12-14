@@ -2219,6 +2219,10 @@ if (Env::requestMethod() === 'POST') {
         // ===== P1 任务1：全站页面 SEO 体检 =====
         case 'seo_scan_all':
             $sum = seoScanAll($index, $site);
+            $__scanBack = (string) (isset($_POST['scan_back']) ? $_POST['scan_back'] : '');
+            if ($__scanBack === 'seo') {
+                go('index.php?a=seo&ok=scanned');
+            }
             go('index.php?a=dashboard&ok=seo_scanned&n=' . (int) $sum['total'] . '&avg=' . (int) $sum['avg']);
         case 'seo_export':
             // 导出纯文本体检报告（原生 header，规避 Env::header 静态锁）
