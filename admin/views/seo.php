@@ -36,6 +36,11 @@ use Mini\InternalLink;
             echo '<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg mb-5 text-sm">✓ 已采纳修复建议并写回内容，评分已更新</div>';
         } elseif ($__seoOk === 'fix_bad') {
             echo '<div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-5 text-sm">✗ 采纳失败：草稿无效或内容文件不存在，请重新生成修复建议</div>';
+        } elseif ($__seoOk === 'fix_adopt_all') {
+            $__an = (int) ($_GET['n'] ?? 0); $__af = (int) ($_GET['f'] ?? 0);
+            echo '<div class="' . ($__an > 0 ? 'bg-emerald-50 border border-emerald-200 text-emerald-800' : 'bg-red-50 border border-red-200 text-red-700') . ' px-4 py-3 rounded-lg mb-5 text-sm">'
+                . ($__an > 0 ? '✓ 已一键采纳 ' . $__an . ' 条修复建议并写回内容' : '✗ 没有可采纳的建议，请先点「一键优化」生成')
+                . ($__af > 0 ? '，' . $__af . ' 条无效被跳过' : '') . '</div>';
         }
 
         echo '<div class="flex items-center justify-between mb-5 flex-wrap gap-3">'
@@ -105,8 +110,10 @@ use Mini\InternalLink;
                 ? '' : ($__frontBase . '/' . ltrim(InternalLink::pathFor($__ent), '/'));
         }
         $__draftByKey = [];
+        $__pendingFix = 0;
         if ($__aiFix && !empty($__aiFix['items'])) {
             foreach ($__aiFix['items'] as $__di => $__dit) {
+                if (($__dit['status'] ?? '') === 'pending') { $__pendingFix++; }
                 $__k = (string) ($__dit['issue_key'] ?? '');
                 if ($__k !== '') { $__draftByKey[$__k] = ['idx' => $__di] + $__dit; }
             }
@@ -125,8 +132,9 @@ use Mini\InternalLink;
             . '<h3 class="text-sm font-semibold text-slate-800 m-0 pl-3 border-l-4 border-blue-600">🩺 全站问题清单</h3>'
             . (($__seoIssues['total'] ?? 0) > 0 ? '<button type="button" id="btnOneClickFix" class="' . bc('sm') . '" title="为全部内容类问题生成 AI 修复建议，确认后才写入">⚡ 一键优化</button>' : '')
             . (($__seoIssues['total'] ?? 0) > 0 ? '<button type="button" id="btnBatchFix" class="' . bc('sm-ghost') . '" title="为勾选的内容类问题生成 AI 修复建议">✍ 批量 AI 修复</button>' : '')
+            . ($__pendingFix > 0 ? '<form method="post" class="m-0" onsubmit="return confirm(\'采纳全部 ' . $__pendingFix . ' 条建议并写回内容？\');"><input type="hidden" name="do" value="seo_fix_adopt_all"><button type="submit" class="' . bc('sm') . '">✓ 一键采纳（' . $__pendingFix . '）</button></form>' : '')
             . '</div>'
-            . '<p class="text-[11px] text-slate-400 mb-3 pl-3">「一键优化」处理全部内容类问题；也可勾选后批量修复，或逐行点「修复」。AI 建议就地展开，采纳后才写入内容。</p>';
+            . '<p class="text-[11px] text-slate-400 mb-3 pl-3">「一键优化」处理全部内容类问题；也可勾选后批量修复，或逐行点「修复」。AI 建议就地展开，采纳后才写入内容；已采纳的建议可用「一键采纳」批量写回。</p>';
         if (!empty($__seoIssues['total'])) {
             echo '<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left text-slate-400 border-b border-slate-100">'
                 . '<th class="py-1.5 pr-2"><input type="checkbox" id="chkAll" title="全选/取消可修复项"></th>'
