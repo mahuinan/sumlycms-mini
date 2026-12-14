@@ -247,7 +247,9 @@ final class CollectService
 
             // 价格页：把每个套餐拆成独立产品入库，价格写入字段。
             // 主页面仍保留为套餐总览，套餐产品加前缀避免与同站其它页面 slug 撞车。
-            if (($item['status'] ?? '') === 'new' && !empty($item['plans'])) {
+            // 拆分只看 plans：主页面即使是增量跳过 / 去重命中，也要照常拆出套餐产品，
+            // 否则重复采集价格页时永远拆不出套餐（历史遗留价格页尤其明显）。
+            if (!empty($item['plans'])) {
                 foreach ($this->planItems($item) as $pi) {
                     $job['items'][] = $pi;
                     $batchItems[] = $pi;
@@ -580,10 +582,16 @@ final class CollectService
 
         // B5 增量：已采集过且正文指纹未变 → 跳过，不重复入库
         if (!empty($opts['incremental']) && $prevFp !== '' && $prevFp === $fingerprint) {
-            return $base + ['status' => 'skipped', 'title' => $extract['h1'] !== '' ? $extract['h1'] : $extract['title'],
+            $skipTitle = $extract['h1'] !== '' ? $extract['h1'] : $extract['title'];
+            return $base + ['status' => 'skipped', 'title' => $skipTitle,
                 'type' => 'skip', 'reason' => 'unchanged', 'fingerprint' => $fingerprint,
                 'lastmod' => $lastmod, 'message' => '内容未变化 · 增量跳过',
-                'changed' => false];
+                'changed' => false,
+                // 主页面虽被增量跳过，价格套餐仍要拆成独立产品（否则重复采集永远拆不出套餐）
+                'slug' => $this->slugify($skipTitle, $url),
+                'plans' => $extract['plans'] ?? [],
+                'geo' => ['geo_service_area'=>'', 'geo_keywords'=>'', 'geo_region_tag'=>'', 'geo_hide_from_llms'=>false],
+            ];
         }
         // B6 变化对比：指纹不同则标记变化（供前端提示，不改变入库流程）
         $changed = ($prevFp !== '' && $prevFp !== $fingerprint);
@@ -603,15 +611,18 @@ final class CollectService
 
         // 去重 / 冲突：默认保留现有，跳过（B4：额外比对本次批次内已出现的正文指纹）
         if (!empty($opts['dedupe'])) {
+            // 去重命中时同样带出 plans：价格套餐是独立产品，不能被主页面的去重连带屏蔽
+            $existsExtra = ['plans' => $extract['plans'] ?? [],
+                            'geo' => ['geo_service_area'=>'', 'geo_keywords'=>'', 'geo_region_tag'=>'', 'geo_hide_from_llms'=>false]];
             if ($this->isDuplicate($index, $slug, $title)) {
                 return $base + ['status' => 'exists', 'title' => $title, 'type' => $type,
                     'slug' => $slug, 'fingerprint' => $fingerprint,
-                    'message' => '内容已存在 · 保留现有，跳过更新'];
+                    'message' => '内容已存在 · 保留现有，跳过更新'] + $existsExtra;
             }
             if ($fingerprint !== '' && !empty($opts['_seen_fps'][$fingerprint])) {
                 return $base + ['status' => 'exists', 'title' => $title, 'type' => $type,
                     'slug' => $slug, 'fingerprint' => $fingerprint,
-                    'message' => '正文与已采集页面重复 · 跳过'];
+                    'message' => '正文与已采集页面重复 · 跳过'] + $existsExtra;
             }
         }
 
