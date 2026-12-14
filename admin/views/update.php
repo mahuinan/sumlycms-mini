@@ -188,6 +188,7 @@ headerHtml('update');
   <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-[11px] leading-relaxed text-slate-600">
     <div class="font-bold text-slate-700 mb-1.5">更新安全机制</div>
     <div>① 清单 Ed25519 离线签名验签，验签失败直接拒绝 · ② ZIP 按清单 size + SHA256 校验 · ③ 路径白名单，只写 <code>framework/ admin/ templates/ assets/ cli/</code> 与 4 个根文件，<strong>storage/ 永不写入</strong> · ④ 全量 PHP 语法预检 + 升级前整包备份 + 失败自动回滚。授权失效不影响站点运行，只影响安装与回滚动作。</div>
+    <div class="mt-1.5">环境要求：在线更新需要 ZipArchive 扩展解压更新包、cURL 扩展拉取清单；缺任意一个都会让上方自检不通过，更新按钮不可用。</div>
   </div>
 </div>
 <?php footerHtml(); ?>

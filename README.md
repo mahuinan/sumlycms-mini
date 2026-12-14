@@ -21,7 +21,7 @@ Mini 有两个包，功能完全一致，只有 PHP 版本门槛不同：
 
 ## 环境要求
 
-- 仅需 cURL 扩展（ZipArchive 用于打包备份/静态包，可选）
+- 在线更新需要 ZipArchive 扩展（解压更新包）和 cURL 扩展（拉取更新清单）；缺任意一个会让环境自检不通过，更新按钮不可用
 - 无 Composer、无前端构建、无 jQuery/Vue/React 本地依赖
 - 前台：纯本地 CSS（`assets/css/main.css`，GEO 知识库风格，零外部依赖、断网照样完整显示）
 - 后台：极简本地样式（`admin/assets/admin.css`，无需 CDN）
