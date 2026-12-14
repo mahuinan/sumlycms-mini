@@ -203,6 +203,12 @@ final class CollectService
     {
         $job = $this->load();
         if ($job['status'] !== 'running') {
+            // 任务已完成时仍返回 ok:true + done:true，让前端轮询能正常收尾、跳到结果页。
+            // 旧版返回 ok:false 会让前端 doStep 直接 clearInterval+return，界面永远卡在进度页
+            // （采集其实早已完成）；带上 summary/progress 便于结果页直接渲染真实数据。
+            if ($job['status'] === 'done') {
+                return ['ok' => true, 'done' => true, 'items' => [], 'already_done' => true, 'progress' => $job['progress'], 'summary' => $job['summary']];
+            }
             return ['ok' => false, 'error' => '没有进行中的采集任务', 'done' => true];
         }
         $queue = $job['queue'];
