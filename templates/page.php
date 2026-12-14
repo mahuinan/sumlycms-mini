@@ -38,6 +38,50 @@ if ($page['meta']['image'] !== '') {
 }
 ?>
   <?php 
+// 价格套餐区：产品页且有价格字段才输出，无字段时不产生任何字节
+$__price = trim((string) (isset($page['meta']['price']) ? $page['meta']['price'] : ''));
+if ($__price !== '') {
+    $__term = trim((string) (isset($page['meta']['price_term']) ? $page['meta']['price_term'] : ''));
+    $__options = trim((string) (isset($page['meta']['price_options']) ? $page['meta']['price_options'] : ''));
+    $__specs = trim((string) (isset($page['meta']['specs']) ? $page['meta']['specs'] : ''));
+    ?>
+  <section class="product-price" aria-label="产品价格" style="margin-top:20px;padding:16px 18px;border-radius:10px;background:var(--soft,#f8fafc);border:1px solid var(--line,#e2e8f0)">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <span style="font-size:.82rem;color:var(--muted,#475569)">价格</span>
+      <strong style="font-size:1.5rem;color:#dc2626"><?php 
+    echo $e($__price);
+    ?></strong>
+      <?php 
+    if ($__term !== '') {
+        ?><span style="font-size:.85rem;color:var(--muted,#475569)">/ <?php 
+        echo $e($__term);
+        ?></span><?php 
+    }
+    ?>
+    </div>
+    <?php 
+    if ($__options !== '') {
+        ?>
+      <div style="margin-top:10px;font-size:.86rem;color:var(--muted,#475569)">档位：<?php 
+        echo $e($__options);
+        ?></div>
+    <?php 
+    }
+    ?>
+    <?php 
+    if ($__specs !== '') {
+        ?>
+      <div style="margin-top:8px;font-size:.86rem;color:var(--muted,#475569)">配置：<?php 
+        echo $e($__specs);
+        ?></div>
+    <?php 
+    }
+    ?>
+  </section>
+  <?php 
+}
+?>
+  <?php 
 // B2 正文要点块：仅规则从原文派生、有至少 2 条才输出；极简样式，不破坏原有视觉结构
 $__points = isset($key_points) && is_array($key_points) ? $key_points : [];
 if ($__points) {

@@ -323,10 +323,13 @@ echo bc('sm-danger');
                     '</div>'+
                   '</div>'+
                   '<div class="text-xs text-slate-500 mt-1">摘要：'+esc(it.summary||'')+'</div>'+
-                  '<div class="text-xs text-slate-400 mt-1">来源：'+esc(it.url||'')+' · SEO提炼：'+esc(it.via==='ai'?'AI':'规则')+' · 类型判定：'+esc(it.type_via==='ai'?'AI':(it.type_via==='manual'?'手动':'规则'))+' · GEO关键词：'+(geoTxt||'—')+'</div>'+
+                  (it.via==='plan' ? '<div class="text-xs text-emerald-600 mt-1">价格套餐：'+esc(it.price||'')+(it.price_term?' / '+esc(it.price_term):'')+'</div>' : '')+
+                  '<div class="text-xs text-slate-400 mt-1">来源：'+esc(it.url||'')+' · SEO提炼：'+esc(it.via==='ai'?'AI':(it.via==='plan'?'价格卡片':'规则'))+' · 类型判定：'+esc(it.type_via==='ai'?'AI':(it.type_via==='manual'?'手动':(it.type_via==='plan'?'价格卡片':'规则')))+' · GEO关键词：'+(geoTxt||'—')+'</div>'+
                   '<div class="mini-item-form hidden mt-3 space-y-2 text-sm">'+
                     '<input class="form-input f-title" value="'+esc(it.title)+'" placeholder="标题">'+
                     '<input class="form-input f-summary" value="'+esc(it.summary||'')+'" placeholder="摘要/SEO描述">'+
+                    '<input class="form-input f-price" value="'+esc(it.price||'')+'" placeholder="价格（如 ￥200）">'+
+                    '<input class="form-input f-price-term" value="'+esc(it.price_term||'')+'" placeholder="价格周期（如 1年）">'+
                     '<input class="form-input f-geo" value="'+geoTxt+'" placeholder="GEO关键词（逗号分隔）">'+
                     '<textarea class="form-textarea f-body" rows="4" placeholder="正文">'+esc(it.body||'')+'</textarea>'+
                     '<button type="button" class="mini-item-save '+ '<?php 
@@ -359,6 +362,8 @@ echo bc('sm-ok');
                   do:'collect_item_update', idx:idx,
                   title: row.querySelector('.f-title').value,
                   summary: row.querySelector('.f-summary').value,
+                  price: row.querySelector('.f-price')?row.querySelector('.f-price').value:'',
+                  price_term: row.querySelector('.f-price-term')?row.querySelector('.f-price-term').value:'',
                   geo_keywords: row.querySelector('.f-geo').value,
                   body: row.querySelector('.f-body').value
                 }, function(r){ if(r.ok){ renderResult(); } });

@@ -36,6 +36,11 @@ final class MarkdownFrontmatter
             'hide_related' => false,
             // 内容溯源：采集/迁移来源 URL。仅存元数据，不写入正文、不在前台展示
             'source_url' => '',
+            // 价格套餐：采集价格卡片时写入，留空则前台不显示价格区
+            'price' => '',
+            'price_term' => '',
+            'price_options' => '',
+            'specs' => '',
         ];
     }
     public static function parse($raw)
@@ -141,7 +146,7 @@ final class MarkdownFrontmatter
     {
         $base = self::blankMeta();
         $meta = array_merge($base, $meta);
-        $order = ['title', 'slug', 'type', 'date', 'summary', 'image', 'image_alt', 'gallery', 'tags', 'geo_service_area', 'geo_keywords', 'geo_region_tag', 'geo_hide_from_llms', 'sort_weight', 'status', 'hide_breadcrumb', 'hide_related', 'source_url'];
+        $order = ['title', 'slug', 'type', 'date', 'summary', 'image', 'image_alt', 'gallery', 'tags', 'geo_service_area', 'geo_keywords', 'geo_region_tag', 'geo_hide_from_llms', 'sort_weight', 'status', 'hide_breadcrumb', 'hide_related', 'source_url', 'price', 'price_term', 'price_options', 'specs'];
         $lines = ['---'];
         foreach ($order as $key) {
             $val = isset($meta[$key]) ? $meta[$key] : '';
