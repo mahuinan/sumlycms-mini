@@ -304,7 +304,7 @@ final class ContentMapper
         $count = max(1, min(10, $count));
         $kind = ($kind === 'case') ? 'case' : 'article';
         $co = $site['company'] ?? [];
-        $name = (string) ($co['name'] ?? $site['name'] ?? '本公司');
+        $name = site_display_name($site, '本公司');
         $industry = (string) ($co['industry'] ?? '');
         $desc = (string) ($co['description'] ?? '');
         $base = "公司名称：{$name}\n行业：{$industry}\n主营：{$desc}\n";

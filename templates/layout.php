@@ -12,12 +12,13 @@
   <div class="nav-inner">
     <a href="<?= $e($path('')) ?>" class="nav-brand">
       <?php $__logoFile = trim((string)($site['logo'] ?? '')); ?>
+      <?php $__brandName = site_display_name($site); ?>
       <?php if ($__logoFile !== ''): ?>
-      <img class="logo" src="<?= $e($path($__logoFile)) ?>" alt="<?= $e($site['company']['name'] ?? $site['name'] ?? 'logo') ?>">
+      <img class="logo" src="<?= $e($path($__logoFile)) ?>" alt="<?= $e($__brandName) ?>">
       <?php else: ?>
-      <span class="logo"><?= $e(mb_substr((string)($site['company']['name'] ?? $site['name'] ?? '企'), 0, 1)) ?></span>
+      <span class="logo"><?= $e(mb_substr($__brandName, 0, 1)) ?></span>
       <?php endif; ?>
-      <?= $e($site['company']['name'] ?? $site['name'] ?? '企业官网') ?>
+      <?= $e($__brandName) ?>
     </a>
     <?php
     // 导航与当前态完全由系统规则（rules.json + 内容索引）生成，模板不含站点栏目文案

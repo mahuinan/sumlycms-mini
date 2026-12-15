@@ -949,7 +949,8 @@ final class CollectService
         foreach ($fields as $key => $label) { $fieldLines[] = '  "' . $key . '": "' . $label . '"'; }
         $prompt = "你是企业信息抽取助手。从下面的网页正文里提取企业公开信息，严格输出一个 JSON 对象。\n"
             . "规则：①只提取文本中明确出现的信息，绝对不要编造或猜测；②找不到的字段一律输出空字符串 \"\"；\n"
-            . "③电话号码保留原始格式；④不要 Markdown 代码块，只输出 JSON 本身。\n"
+            . "③电话号码保留原始格式；④不要 Markdown 代码块，只输出 JSON 本身；\n"
+            . "⑤company_name 必须是企业名称（中文或实际公司名），严禁填写域名、网址或只有点号分隔的英文串（如 example.com），识别到这类值一律留空。\n"
             . "需要提取的字段：\n" . implode(",\n", $fieldLines) . "\n\n"
             . "【网页正文】\n" . $sample;
         try {
@@ -968,6 +969,23 @@ final class CollectService
             return $out;
         }
         return [];
+    }
+
+    /**
+     * 判断一段文本是否是域名/网址（防止 AI 把站点域名误当公司全称写入）。
+     * 覆盖 http(s)://、www.、纯域名、带路径与端口的常见形态；含中文的一律不算域名。
+     * @return bool
+     */
+    private function looksLikeDomain(string $v): bool
+    {
+        $v = strtolower(trim($v));
+        if ($v === '') { return false; }
+        if (preg_match('/[\x{4e00}-\x{9fff}]/u', $v)) { return false; }
+        $host = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $v);
+        $host = preg_replace('~[/?#].*$~', '', (string) $host);
+        $host = preg_replace('#:\d+$#', '', (string) $host);
+        $host = preg_replace('#^www\.#i', '', (string) $host);
+        return (bool) preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', (string) $host);
     }
 
     /**
@@ -1067,6 +1085,8 @@ final class CollectService
             if ($val === '' || !$isBlank($company[$field] ?? '')) { continue; }
             // 邮箱做基本格式校验，避免把乱文本写进去
             if ($field === 'email' && !filter_var($val, FILTER_VALIDATE_EMAIL)) { continue; }
+            // 公司全称不得是域名/网址：AI 有时把站点域名当公司名，写入后会盖住采集来的网站名称，直接跳过
+            if ($field === 'name' && $this->looksLikeDomain($val)) { continue; }
             $company[$field] = mb_substr($val, 0, $maxLen);
             $applied[] = $label;
         }

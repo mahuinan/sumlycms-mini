@@ -167,7 +167,7 @@ final class GeoFaq
         try { $bhText = implode('；', BusinessHours::displayLines($site)); } catch (\Throwable $e) { $bhText = ''; }
 
         $global = [
-            'company'        => trim((string) ($co['name'] ?? '')) !== '' ? (string) $co['name'] : (string) ($site['name'] ?? ''),
+            'company'        => site_display_name($site, ''),
             'site_name'      => (string) ($site['name'] ?? ''),
             'city'           => trim((string) ($co['city'] ?? '')) !== '' ? (string) $co['city'] : (string) ($co['geo']['city'] ?? ''),
             'service_area'   => $areaText,

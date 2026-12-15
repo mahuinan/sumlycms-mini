@@ -98,3 +98,23 @@ if (!function_exists('render_business_hours_mini')) {
         return \Mini\BusinessHours::htmlMini($site, $e);
     }
 }
+
+if (!function_exists('site_display_name')) {
+    /**
+     * 站点统一显示名：前台品牌位 / 页脚 / 结构化数据 / GEO 问答共用一个真源。
+     * 优先「站点名称」（采集或用户设置，排除占位值）；公司名为空或纯域名（AI 常把域名
+     * 误当成公司全称）时忽略；两者都无效才用兜底值。避免域名盖住采集来的网站名称。
+     */
+    function site_display_name($site = [], $fallback = '企业官网'): string
+    {
+        if (!is_array($site)) { $site = []; }
+        $placeholders = ['', '企业官网', 'admin', '企业网站', '新企业官网'];
+        $name = trim((string) ($site['name'] ?? ''));
+        if ($name !== '' && !in_array($name, $placeholders, true)) { return $name; }
+        $co = (isset($site['company']) && is_array($site['company'])) ? $site['company'] : [];
+        $coName = trim((string) ($co['name'] ?? ''));
+        $isDomain = $coName !== '' && (bool) preg_match('/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i', $coName);
+        if ($coName !== '' && !$isDomain) { return $coName; }
+        return (string) $fallback;
+    }
+}

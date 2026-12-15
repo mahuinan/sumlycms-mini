@@ -10,7 +10,7 @@
     <a href="<?= $e($path('ai.txt')) ?>">ai.txt</a>
     <a href="<?= $e($path('ai-context.json')) ?>">ai-context.json</a>
   </span><br>
-  <span style="display:block;margin-top:8px">© <?= date('Y') ?> <?= $e($site['company']['name'] ?? $site['name'] ?? '') ?> · <?= $e($site['company']['phone'] ?? '') ?></span>
+  <span style="display:block;margin-top:8px">© <?= date('Y') ?> <?= $e(site_display_name($site, '')) ?> · <?= $e($site['company']['phone'] ?? '') ?></span>
   <?php
     // 行业 GEO 问答页脚入口：启用且有问答时显示，指向 /faq 本地问答区块（无数据静默跳过）
     if (!empty($geo_faq_enabled) && !empty(\Mini\GeoFaq::visibleItems($site))):
