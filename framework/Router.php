@@ -573,7 +573,12 @@ final class Router
         $co = isset($this->site['company']) ? $this->site['company'] : [];
         $geo = isset($co['geo']) ? $co['geo'] : [];
         $home = $this->homeUrl();
-        $org = ['@type' => 'Organization', '@id' => $home . '#organization', 'name' => isset($co['name']) ? $co['name'] : ''];
+        $org = [
+            '@type' => 'Organization',
+            '@id' => $home . '#organization',
+            // 统一显示名：站点名优先，公司名是域名（AI 误填）时不作为组织名输出
+            'name' => site_display_name($this->site, ''),
+        ];
         // 地址：仅在有实质内容时输出
         $addr = [];
         if ((isset($co['address']) ? $co['address'] : '') !== '') {

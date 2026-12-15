@@ -165,7 +165,7 @@ final class GeoFaq
         } catch (\Exception $e) {
             $bhText = '';
         }
-        $global = ['company' => trim((string) (isset($co['name']) ? $co['name'] : '')) !== '' ? (string) $co['name'] : (string) (isset($site['name']) ? $site['name'] : ''), 'site_name' => (string) (isset($site['name']) ? $site['name'] : ''), 'city' => trim((string) (isset($co['city']) ? $co['city'] : '')) !== '' ? (string) $co['city'] : (string) (isset($co['geo']['city']) ? $co['geo']['city'] : ''), 'service_area' => $areaText, 'address' => (string) (isset($co['address']) ? $co['address'] : ''), 'phone' => (string) (isset($co['phone']) ? $co['phone'] : ''), 'business_hours' => $bhText, 'years' => $years === '' ? '' : (string) $years, 'website_url' => (string) (isset($site['base_url']) ? $site['base_url'] : ''), 'industry' => (string) (isset($co['industry']) ? $co['industry'] : '')];
+        $global = ['company' => site_display_name($site, ''), 'site_name' => (string) (isset($site['name']) ? $site['name'] : ''), 'city' => trim((string) (isset($co['city']) ? $co['city'] : '')) !== '' ? (string) $co['city'] : (string) (isset($co['geo']['city']) ? $co['geo']['city'] : ''), 'service_area' => $areaText, 'address' => (string) (isset($co['address']) ? $co['address'] : ''), 'phone' => (string) (isset($co['phone']) ? $co['phone'] : ''), 'business_hours' => $bhText, 'years' => $years === '' ? '' : (string) $years, 'website_url' => (string) (isset($site['base_url']) ? $site['base_url'] : ''), 'industry' => (string) (isset($co['industry']) ? $co['industry'] : '')];
         // 优先级：全局 < 模板默认 < 站点自定义
         $vars = array_merge($global, self::templateVars($industryKey), $customVars);
         // founded_year 需保留给 years 计算后的展示，但不允许覆盖上面已算好的 years

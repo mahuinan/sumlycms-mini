@@ -34,7 +34,7 @@ echo $e($path('ai-context.json'));
   <span style="display:block;margin-top:8px">© <?php 
 echo date('Y');
 ?> <?php 
-echo $e(isset($site['company']['name']) ? $site['company']['name'] : (isset($site['name']) ? $site['name'] : ''));
+echo $e(site_display_name($site, ''));
 ?> · <?php 
 echo $e(isset($site['company']['phone']) ? $site['company']['phone'] : '');
 ?></span>

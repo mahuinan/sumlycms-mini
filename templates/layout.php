@@ -20,24 +20,27 @@ echo $e($path(''));
 $__logoFile = trim((string) (isset($site['logo']) ? $site['logo'] : ''));
 ?>
       <?php 
+$__brandName = site_display_name($site);
+?>
+      <?php 
 if ($__logoFile !== '') {
     ?>
       <img class="logo" src="<?php 
     echo $e($path($__logoFile));
     ?>" alt="<?php 
-    echo $e(isset($site['company']['name']) ? $site['company']['name'] : (isset($site['name']) ? $site['name'] : 'logo'));
+    echo $e($__brandName);
     ?>">
       <?php 
 } else {
     ?>
       <span class="logo"><?php 
-    echo $e(mb_substr((string) (isset($site['company']['name']) ? $site['company']['name'] : (isset($site['name']) ? $site['name'] : '企')), 0, 1));
+    echo $e(mb_substr($__brandName, 0, 1));
     ?></span>
       <?php 
 }
 ?>
       <?php 
-echo $e(isset($site['company']['name']) ? $site['company']['name'] : (isset($site['name']) ? $site['name'] : '企业官网'));
+echo $e($__brandName);
 ?>
     </a>
     <?php 
