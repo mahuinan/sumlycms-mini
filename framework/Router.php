@@ -149,6 +149,49 @@ final class Router
         $geo = isset($co['geo']) ? $co['geo'] : [];
         $pageTitle = $meta['title'] !== '' ? $meta['title'] : (isset($this->site['name']) ? $this->site['name'] : '首页');
         $desc = $meta['summary'] !== '' ? $meta['summary'] : (string) (isset($co['description']) ? $co['description'] : '');
+        $siteName = site_display_name($this->site, '');
+        // --- SEO 自动兜底：存量页面 tags/summary 为空时从正文提取，无需重新采集 ---
+        $autoExcerpt = (bool) Rules::get('seo.auto_excerpt', true);
+        $bodyText = (string) (isset($doc['body']) ? $doc['body'] : '');
+        if ($autoExcerpt && trim($desc) === '' && $bodyText !== '') {
+            try {
+                $desc = Keywords::summary($bodyText);
+            } catch (\Exception $e) {
+                /* 静默 */
+            }
+        }
+        $kwList = array_values(array_filter(array_map('trim', (array) (isset($meta['tags']) ? $meta['tags'] : [])), 'strlen'));
+        if ($autoExcerpt && !$kwList) {
+            try {
+                // 标题切分词优先（采集页标题常含核心词），正文词频补充
+                $kwList = Keywords::fromTitle((string) (isset($meta['title']) ? $meta['title'] : ''), 5);
+                if (count($kwList) < 3 && $bodyText !== '') {
+                    $more = Keywords::extract($bodyText, (int) Rules::get('seo.title_keywords_max', 3));
+                    foreach ($more as $w) {
+                        if (count($kwList) >= 3) {
+                            break;
+                        }
+                        if (!in_array($w, $kwList, true)) {
+                            $kwList[] = $w;
+                        }
+                    }
+                }
+            } catch (\Exception $e) {
+                /* 静默 */
+            }
+        }
+        // --- 标题：<title> = 页面标题 - 热门关键词 - 站点名（关键词可关闭或调数量）---
+        $titleParts = [$pageTitle];
+        if ((bool) Rules::get('seo.title_keywords', true) && $kwList) {
+            $kMax = max(1, min(5, (int) Rules::get('seo.title_keywords_max', 3)));
+            $titleParts[] = implode(',', array_slice($kwList, 0, $kMax));
+        }
+        if ($siteName !== '') {
+            $titleParts[] = $siteName;
+        }
+        $pageTitleFull = implode(' - ', array_filter($titleParts, static function ($p) {
+            return trim((string) $p) !== '';
+        }));
         // 面包屑：路径拆分 → 逐层真实标题；首页与 404 不输出结构化数据
         $trail = Breadcrumb::build($path, $doc, $this->index);
         Breadcrumb::setCurrent($trail);
@@ -161,8 +204,9 @@ final class Router
             'current' => $path,
             'page' => $doc,
             'page_title' => $pageTitle,
+            'page_title_full' => $pageTitleFull,
             'page_description' => $desc,
-            'page_keywords' => $this->keywords($doc, $meta),
+            'page_keywords' => $this->keywords($doc, $meta, $kwList),
             'canonical_url' => $this->absoluteUrl($path),
             'og_url' => $this->absoluteUrl($path),
             'json_ld' => $this->jsonLd($template, $doc, $path),
@@ -225,11 +269,12 @@ final class Router
         $origin = $this->siteOrigin();
         return $origin !== '' ? rtrim($origin . $this->base, '/') . '/' . ltrim($path, '/') : $this->url($path);
     }
-    /** 关键词：显式 tags + 公司名 + 行业，供 meta keywords */
-    private function keywords($doc, $meta)
+    /** 关键词：显式/自动提取 tags + 地区词 + 站点名 + 行业，供 meta keywords */
+    private function keywords($doc, $meta, $fallbackTags = [])
     {
         $parts = [];
-        foreach (isset($meta['tags']) ? $meta['tags'] : [] as $t) {
+        $tags = (isset($meta['tags']) ? $meta['tags'] : []) ? isset($meta['tags']) ? $meta['tags'] : [] : $fallbackTags;
+        foreach ((array) $tags as $t) {
             if (trim((string) $t) !== '') {
                 $parts[] = trim((string) $t);
             }
@@ -243,13 +288,13 @@ final class Router
             }
         }
         $co = isset($this->site['company']) ? $this->site['company'] : [];
-        if (!empty($co['name'])) {
-            $parts[] = (string) $co['name'];
+        $siteName = site_display_name($this->site, '');
+        if ($siteName !== '') {
+            $parts[] = $siteName;
         }
         if (!empty($co['industry'])) {
             $parts[] = (string) $co['industry'];
         }
-        $parts[] = (string) (isset($this->site['name']) ? $this->site['name'] : '企业官网');
         // 行业 GEO 问答：启用时把问答关键词并入 meta keywords（单一真源 site.json）
         foreach (explode(',', GeoFaq::keywords($this->site)) as $k) {
             if (trim($k) !== '') {

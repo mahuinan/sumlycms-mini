@@ -1,7 +1,7 @@
 <?php
 
 /** 全站统一 head：SEO + GEO 元信息自动注入，模板不含业务逻辑。 */
-/** @var string $page_title $page_description $page_keywords $canonical_url $og_url $json_ld */
+/** @var string $page_title $page_title_full $page_description $page_keywords $canonical_url $og_url $json_ld */
 /** @var string $geo_region $geo_city $geo_lat $geo_lng $base_url $site_name $site_url */
 /** @var string $breadcrumb_json_ld */
 /** @var callable $e $path */
@@ -24,9 +24,7 @@ if ($__rImg === '' && $__rProf['og_default_image'] !== '') {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php 
-echo $e($page_title);
-?> - <?php 
-echo $e($site_name);
+echo $e(isset($page_title_full) ? $page_title_full : $page_title . ' - ' . $site_name);
 ?></title>
 <meta name="description" content="<?php 
 echo $e($page_description);
@@ -54,7 +52,7 @@ echo $e($__rProf['locale']);
 echo $e($site_name);
 ?>">
 <meta property="og:title" content="<?php 
-echo $e($page_title);
+echo $e(isset($page_title_full) ? $page_title_full : $page_title);
 ?>">
 <meta property="og:description" content="<?php 
 echo $e($page_description);
@@ -69,7 +67,7 @@ if ($__rImg !== '') {
     echo $e($__rImg);
     ?>">
 <meta property="og:image:alt" content="<?php 
-    echo $e($page_title);
+    echo $e(isset($page_title_full) ? $page_title_full : $page_title);
     ?>">
 <?php 
 }
@@ -88,7 +86,7 @@ if ($__rIsArt && $__rIso !== '') {
 echo $__rImg !== '' ? 'summary_large_image' : 'summary';
 ?>">
 <meta name="twitter:title" content="<?php 
-echo $e($page_title);
+echo $e(isset($page_title_full) ? $page_title_full : $page_title);
 ?>">
 <meta name="twitter:description" content="<?php 
 echo $e($page_description);

@@ -1188,6 +1188,30 @@ final class CollectService
             $meta = ['title' => (string) (isset($it['seo_title']) ? $it['seo_title'] : '') !== '' ? (string) (isset($it['seo_title']) ? $it['seo_title'] : '') : (string) (isset($it['title']) ? $it['title'] : ''), 'slug' => $slug, 'type' => (string) (isset($it['type']) ? $it['type'] : 'page'), 'date' => date('Y-m-d'), 'summary' => (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') !== '' ? (string) (isset($it['seo_desc']) ? $it['seo_desc'] : '') : (string) (isset($it['summary']) ? $it['summary'] : ''), 'image' => '', 'image_alt' => '', 'tags' => array_values(array_filter(array_map('trim', explode(',', (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''))))), 'geo_service_area' => (string) (isset($it['geo']['geo_service_area']) ? $it['geo']['geo_service_area'] : ''), 'geo_keywords' => (string) (isset($it['geo']['geo_keywords']) ? $it['geo']['geo_keywords'] : ''), 'geo_region_tag' => (string) (isset($it['geo']['geo_region_tag']) ? $it['geo']['geo_region_tag'] : ''), 'geo_hide_from_llms' => !empty($it['geo']['geo_hide_from_llms']), 'source_url' => (string) (isset($it['url']) ? $it['url'] : ''), 'price' => (string) (isset($it['price']) ? $it['price'] : ''), 'price_term' => (string) (isset($it['price_term']) ? $it['price_term'] : ''), 'price_options' => (string) (isset($it['price_options']) ? $it['price_options'] : ''), 'specs' => (string) (isset($it['specs']) ? $it['specs'] : '')];
             // 溯源只存 frontmatter（source_url），不写入正文：正文对外展示，不应暴露采集来源
             $body = (string) (isset($it['body']) ? $it['body'] : '');
+            // SEO 兜底：采集页 tags/summary 为空时从正文自动提取热门关键词与摘要，
+            // 供前台 <title> 拼接与 meta 使用；已有值不覆盖。失败静默、不影响发布。
+            if (empty($meta['tags']) || trim((string) (isset($meta['summary']) ? $meta['summary'] : '')) === '') {
+                try {
+                    if (empty($meta['tags'])) {
+                        $meta['tags'] = Keywords::fromTitle((string) (isset($meta['title']) ? $meta['title'] : ''));
+                        if (count($meta['tags']) < 3) {
+                            foreach (Keywords::extract($body, 5) as $w) {
+                                if (count($meta['tags']) >= 5) {
+                                    break;
+                                }
+                                if (!in_array($w, $meta['tags'], true)) {
+                                    $meta['tags'][] = $w;
+                                }
+                            }
+                        }
+                    }
+                    if (trim((string) (isset($meta['summary']) ? $meta['summary'] : '')) === '') {
+                        $meta['summary'] = Keywords::summary($body);
+                    }
+                } catch (\Exception $e) {
+                    /* 提取失败不影响采集发布 */
+                }
+            }
             $content = MarkdownFrontmatter::build($meta, $body);
             // 写入失败（如目标目录属主错误）不应抛 Fatal，改为捕获并把具体原因回传前端
             try {
