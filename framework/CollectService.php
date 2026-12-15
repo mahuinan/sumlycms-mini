@@ -45,6 +45,7 @@ final class CollectService
             'status' => 'idle',
             'source_url' => '',
             'base_host' => '',
+            'site_name' => '',
             'options' => [],
             'queue' => [],
             'visited' => [],
@@ -137,6 +138,27 @@ final class CollectService
         if (!$fetcher->init($source)) {
             return ['ok' => false, 'error' => '无法解析源站主机，请检查网址'];
         }
+        // 站点名称：从真正的首页单独抓一次提取，失败则留空，不影响采集主流程。
+        // 用户可能输入的是具体页（如 web_dw.php），所以这里取 origin 根而非 source。
+        $siteName = '';
+        try {
+            $sp = parse_url($source);
+            $origin = is_array($sp) && !empty($sp['scheme']) && !empty($sp['host']) ? $sp['scheme'] . '://' . $sp['host'] . '/' : $source;
+            $nf = new WebFetcher();
+            $nf->config['max_pages'] = 1;
+            $nf->config['respect_robots'] = false;
+            $nf->config['timeout_connect'] = 6;
+            $nf->config['timeout_total'] = 10;
+            if ($nf->init($origin)) {
+                $nfReport = $nf->run(false);
+                $nfFirst = isset($nfReport['results'][0]) ? $nfReport['results'][0] : [];
+                if (!empty($nfFirst['content'])) {
+                    $siteName = $this->extractSiteName((string) $nfFirst['content']);
+                }
+            }
+        } catch (\Exception $e) {
+            $siteName = '';
+        }
         $queue = [];
         // 具体页面模式：用户输入的是明确页面（如 /web_dw.php）而非首页时，只采这一页。
         // 不再用 sitemap 全站清单覆盖——此前只要源站有 sitemap，就把整站 URL 当队列，
@@ -215,6 +237,7 @@ final class CollectService
         $this->job['status'] = 'running';
         $this->job['source_url'] = $sourceLabel;
         $this->job['base_host'] = strtolower((string) parse_url($source, PHP_URL_HOST));
+        $this->job['site_name'] = $siteName;
         $this->job['options'] = $opts;
         $this->job['queue'] = $queue;
         $this->job['fingerprints'] = $baseline;
@@ -452,6 +475,41 @@ final class CollectService
         return ['title' => $title, 'h1' => $h1, 'headings' => $heads, 'body' => $body, 'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint, 'plans' => $plans];
     }
     /**
+     * 从首页 HTML 提取站点名称：og:site_name / application-name / <title> / logo alt。
+     * 只取一个像站点名的短文本，供发布时自动填入站点设置（不覆盖用户已改过的值）。
+     */
+    private function extractSiteName($html)
+    {
+        $html = $this->normalizeEncoding($html);
+        $dom = new \DOMDocument();
+        @$dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'));
+        $xp = new \DOMXPath($dom);
+        $val = static function ($q) use ($xp) {
+            $n = $xp->query($q)->item(0);
+            return $n ? trim($n->nodeValue) : '';
+        };
+        $candidates = [$val('//meta[@property="og:site_name"]/@content'), $val('//meta[@name="og:site_name"]/@content'), $val('//meta[@property="application-name"]/@content'), $val('//meta[@name="application-name"]/@content')];
+        foreach ($candidates as $c) {
+            $c = trim($c);
+            if ($c !== '') {
+                return mb_substr($c, 0, 40);
+            }
+        }
+        $title = $val('//title');
+        if ($title !== '') {
+            $t = trim(html_entity_decode($title, ENT_QUOTES, 'UTF-8'));
+            $t = ($__cg56_8 = preg_replace('#\s*[-|:]\s*(首页|官网|welcome|home|index).*$#iu', '', $t)) !== null ? $__cg56_8 : $t;
+            $t = trim($t);
+            $meaningless = ['', '首页', '主页', 'untitled', 'untitled document', 'home', 'index', 'welcome', 'default'];
+            if ($t !== '' && mb_strlen($t) <= 40 && !in_array(mb_strtolower($t), $meaningless, true)) {
+                return $t;
+            }
+        }
+        $logo = $val('//img[contains(translate(@class,"LOGO","logo"),"logo")]/@alt');
+        $logo = trim($logo);
+        return $logo !== '' ? mb_substr($logo, 0, 40) : '';
+    }
+    /**
      * 从价格卡片提取套餐。找不到卡片时返回空数组，不影响普通页面采集。
      * 每个套餐：name / price / price_term / price_options / specs / body
      */
@@ -466,19 +524,19 @@ final class CollectService
             $name = '';
             $hn = $xp->query('.//h5|.//h4|.//h3', $card)->item(0);
             if ($hn) {
-                $name = trim(($__cg56_8 = preg_replace('/\s+/', ' ', $hn->textContent)) !== null ? $__cg56_8 : '');
+                $name = trim(($__cg56_9 = preg_replace('/\s+/', ' ', $hn->textContent)) !== null ? $__cg56_9 : '');
             }
             if ($name === '') {
                 continue;
             }
             $subNode = $xp->query('.//*[contains(concat(" ", normalize-space(@class), " "), " plan-sub ")]', $card)->item(0);
-            $sub = $subNode ? trim(($__cg56_9 = preg_replace('/\s+/', ' ', $subNode->textContent)) !== null ? $__cg56_9 : '') : '';
+            $sub = $subNode ? trim(($__cg56_10 = preg_replace('/\s+/', ' ', $subNode->textContent)) !== null ? $__cg56_10 : '') : '';
             $prices = [];
             foreach ($xp->query('.//*[contains(concat(" ", normalize-space(@class), " "), " price-item ")]', $card) as $pi) {
                 $termNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " term ")]', $pi)->item(0);
                 $amtNode = $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " amount ")]', $pi)->item(0);
-                $term = $termNode ? trim(($__cg56_10 = preg_replace('/\s+/', ' ', $termNode->textContent)) !== null ? $__cg56_10 : '') : '';
-                $amount = $amtNode ? trim(($__cg56_11 = preg_replace('/\s+/', ' ', $amtNode->textContent)) !== null ? $__cg56_11 : '') : '';
+                $term = $termNode ? trim(($__cg56_11 = preg_replace('/\s+/', ' ', $termNode->textContent)) !== null ? $__cg56_11 : '') : '';
+                $amount = $amtNode ? trim(($__cg56_12 = preg_replace('/\s+/', ' ', $amtNode->textContent)) !== null ? $__cg56_12 : '') : '';
                 if ($amount !== '') {
                     $prices[] = ['term' => $term, 'amount' => $amount];
                 }
@@ -519,14 +577,14 @@ final class CollectService
     /** ASCII 化（不返回空值兜底，调用方决定兜底策略） */
     private function asciiSlug($s)
     {
-        $s = ($__cg56_12 = preg_replace('/[^a-zA-Z0-9]+/', '-', strtolower($s))) !== null ? $__cg56_12 : '';
+        $s = ($__cg56_13 = preg_replace('/[^a-zA-Z0-9]+/', '-', strtolower($s))) !== null ? $__cg56_13 : '';
         return trim($s, '-');
     }
     /** 从源 URL 路径提取可读 slug（如 /products/cnc.html → cnc） */
     private function slugFromUrl($url)
     {
-        $path = (string) (($__cg56_13 = parse_url($url, PHP_URL_PATH)) !== null ? $__cg56_13 : '');
-        $path = ($__cg56_14 = preg_replace('#\.[a-z0-9]+$#i', '', trim($path, '/'))) !== null ? $__cg56_14 : trim($path, '/');
+        $path = (string) (($__cg56_14 = parse_url($url, PHP_URL_PATH)) !== null ? $__cg56_14 : '');
+        $path = ($__cg56_15 = preg_replace('#\.[a-z0-9]+$#i', '', trim($path, '/'))) !== null ? $__cg56_15 : trim($path, '/');
         $segs = array_values(array_filter(explode('/', $path), 'strlen'));
         // 优先取末段（具体页面名），若是栏目 index 则取父段
         for ($i = count($segs) - 1; $i >= 0; $i--) {
@@ -563,7 +621,7 @@ final class CollectService
     /** AI 优先 + 规则回退：摘要、SEO 描述与内容类型 */
     private function summarize($title, $body, $h1)
     {
-        $plain = trim(($__cg56_15 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_15 : '');
+        $plain = trim(($__cg56_16 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_16 : '');
         $fallbackSummary = mb_substr($plain, 0, 120);
         $fallbackSeo = mb_substr($plain, 0, 155);
         $client = AIClient::fromConfig($this->config);
@@ -739,7 +797,7 @@ final class CollectService
         }
         $slug = $this->slugify($title);
         $targetDir = $this->targetDir($type);
-        $job['items'][] = ['url' => trim($url), 'time' => date('Y-m-d H:i:s'), 'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => mb_substr(($__cg56_16 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_16 : '', 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual', 'geo' => ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false], 'body' => $body, 'headings' => [], 'message' => '手动补入 · 自动上线'];
+        $job['items'][] = ['url' => trim($url), 'time' => date('Y-m-d H:i:s'), 'status' => 'new', 'title' => $title, 'type' => $type, 'slug' => $slug, 'target_file' => $targetDir . '/' . $slug . '.md', 'summary' => mb_substr(($__cg56_17 = preg_replace('/\s+/', ' ', $body)) !== null ? $__cg56_17 : '', 0, 120), 'seo_title' => $title, 'seo_desc' => mb_substr($body, 0, 155), 'via' => 'manual', 'geo' => ['geo_service_area' => '', 'geo_keywords' => '', 'geo_region_tag' => '', 'geo_hide_from_llms' => false], 'body' => $body, 'headings' => [], 'message' => '手动补入 · 自动上线'];
         $job['summary']['new'] = (isset($job['summary']['new']) ? $job['summary']['new'] : 0) + 1;
         $this->job = $job;
         $this->save();
@@ -791,6 +849,31 @@ final class CollectService
      * 确认入库：写入 status=new 的项，同 slug 旧内容备份后替换。
      * 绝不删除现有内容、不生成 301、不清空缓存目录（只精确刷索引）。
      */
+    /**
+     * 把采集到的站点名称填入站点设置：仅当前名称为空或默认值时写入，避免覆盖用户已改过的名字。
+     * Config::set 是整体覆盖，必须先 get 全量再改 name 回写。
+     * @return string 实际写入的名称；未写入返回空串
+     */
+    private function applySiteName($detected)
+    {
+        $detected = trim($detected);
+        if ($detected === '') {
+            return '';
+        }
+        try {
+            $site = $this->config->get('site');
+            $current = trim((string) (isset($site['name']) ? $site['name'] : ''));
+            $placeholders = ['', '企业官网', 'admin', '企业网站', '新企业官网'];
+            if (!in_array($current, $placeholders, true)) {
+                return '';
+            }
+            $site['name'] = mb_substr($detected, 0, 40);
+            $this->config->set('site', $site);
+            return $site['name'];
+        } catch (\Exception $e) {
+            return '';
+        }
+    }
     public function confirm($mode = 'publish')
     {
         $job = $this->load();
@@ -882,7 +965,9 @@ final class CollectService
         }
         $this->job = $job;
         $this->save();
+        $siteNameApplied = '';
         if ($mode === 'publish' && $written > 0) {
+            $siteNameApplied = $this->applySiteName((string) (isset($job['site_name']) ? $job['site_name'] : ''));
             Cache::clear();
             // 仅发布时精确刷索引
             // B5 增量：把本次成功入库的指纹持久化，作为下次"未变化"比对基准
@@ -898,8 +983,8 @@ final class CollectService
             FileWriter::writeJson('temp', 'collect_fingerprints.json', $fpStore);
         }
         if ($writeError !== '') {
-            return ['ok' => false, 'error' => $writeError, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
+            return ['ok' => false, 'error' => $writeError, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode, 'site_name_applied' => $siteNameApplied];
         }
-        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
+        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode, 'site_name_applied' => $siteNameApplied];
     }
 }
