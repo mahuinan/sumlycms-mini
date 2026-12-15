@@ -2519,7 +2519,8 @@ if (Env::requestMethod() === 'POST') {
             $j = $cs->job();
             jsonOut(['ok'=>true, 'status'=>$j['status'], 'progress'=>$j['progress'],
                      'summary'=>$j['summary'], 'items'=>$j['items'], 'source_url'=>$j['source_url'],
-                     'site_name'=>$j['site_name'] ?? '']);
+                     'site_name'=>$j['site_name'] ?? '',
+                     'geo_info'=>$j['geo_info'] ?? [], 'geo_applied'=>$j['geo_applied'] ?? []]);
             break;
         case 'collect_confirm':
             // 吞掉底层写入可能抛出的意外 Warning，保证响应是纯 JSON（否则前端 r.json() 解析失败）

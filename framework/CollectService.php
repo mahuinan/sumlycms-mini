@@ -46,6 +46,8 @@ final class CollectService
     {
         return [
             'status' => 'idle', 'source_url' => '', 'base_host' => '', 'site_name' => '',
+            'geo_info' => [],      // AI 从采集正文识别出的 GEO 基础信息（公司/联系/地区）
+            'geo_applied' => [],   // 实际填入站点设置的字段名清单（仅空值被填）
             'options' => [], 'queue' => [], 'visited' => [], 'items' => [],
             'fingerprints' => [], // urlKey => 上次采集指纹（增量/变化对比基准）
             'progress' => ['total' => 0, 'done' => 0, 'message' => ''],
@@ -893,6 +895,224 @@ final class CollectService
         }
     }
 
+    /**
+     * 汇总采集到的正文样本，供 AI 一次性分析 GEO 信息。
+     * 只取正文可见文本，优先"关于/联系"类页面（联系方式最集中），控制总长度避免超 token。
+     */
+    private function buildGeoSample(array $items): string
+    {
+        $prefer = []; $normal = [];
+        foreach ($items as $it) {
+            $body = trim(preg_replace('/\s+/', ' ', (string) ($it['body'] ?? '')) ?? '');
+            if ($body === '') { continue; }
+            $type = (string) ($it['type'] ?? '');
+            $title = (string) ($it['title'] ?? '');
+            $chunk = '【' . $title . '】' . mb_substr($body, 0, 900);
+            if (in_array($type, ['about', 'contact'], true)
+                || str_contains($title, '联系') || str_contains($title, '关于')
+                || str_contains($body, '联系电话') || str_contains($body, '统一社会信用代码')) {
+                $prefer[] = $chunk;
+            } else {
+                $normal[] = $chunk;
+            }
+        }
+        $ordered = array_merge($prefer, $normal);
+        $sample = '';
+        foreach ($ordered as $chunk) {
+            if (mb_strlen($sample) >= 4200) { break; }
+            $sample .= $chunk . "\n";
+        }
+        return mb_substr($sample, 0, 4800);
+    }
+
+    /**
+     * 用 AI 从采集正文里提取 GEO 基础信息：公司名/信用代码/行业/简介/联系方式/地区。
+     * 严格 JSON 输出、只提取文本中真实出现的信息，不得编造；找不到留空。
+     * @return array 结构化字段（值均为字符串），失败返回空数组
+     */
+    private function analyzeGeoInfo(string $sample): array
+    {
+        $sample = trim($sample);
+        if ($sample === '' || mb_strlen($sample) < 20) { return []; }
+        $client = AIClient::fromConfig($this->config);
+        if (!$client->available()) { return []; }
+        $fields = [
+            'company_name' => '公司全称', 'credit_code' => '统一社会信用代码（18位）',
+            'industry' => '所属行业（如 制造业/信息技术/批发零售）',
+            'description' => '公司简介（50字内）',
+            'phone' => '联系电话', 'email' => '电子邮箱',
+            'wechat' => '微信号', 'qq' => 'QQ号', 'whatsapp' => 'WhatsApp',
+            'province' => '省份/直辖市（如 广东、上海）', 'city' => '城市（如 深圳、浦东）',
+            'address' => '详细地址', 'postal_code' => '邮政编码', 'service_area' => '服务地区/覆盖范围（逗号分隔）',
+        ];
+        $fieldLines = [];
+        foreach ($fields as $key => $label) { $fieldLines[] = '  "' . $key . '": "' . $label . '"'; }
+        $prompt = "你是企业信息抽取助手。从下面的网页正文里提取企业公开信息，严格输出一个 JSON 对象。\n"
+            . "规则：①只提取文本中明确出现的信息，绝对不要编造或猜测；②找不到的字段一律输出空字符串 \"\"；\n"
+            . "③电话号码保留原始格式；④不要 Markdown 代码块，只输出 JSON 本身。\n"
+            . "需要提取的字段：\n" . implode(",\n", $fieldLines) . "\n\n"
+            . "【网页正文】\n" . $sample;
+        try {
+            $text = $client->generate($prompt);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $text = preg_replace('/```(?:json)?/i', '', $text) ?? $text;
+        if (preg_match('/\{.*\}/s', $text, $m)) {
+            $data = json_decode($m[0], true);
+            if (!is_array($data)) { return []; }
+            $out = [];
+            foreach (array_keys($fields) as $key) {
+                $out[$key] = trim((string) ($data[$key] ?? ''));
+            }
+            return $out;
+        }
+        return [];
+    }
+
+    /**
+     * 用本地 regions.json 字典按省/市精确匹配城市中心点坐标（WGS84 近似值，标注建议核对）。
+     * 不靠 AI 编造经纬度，保证与后台"按省市重新填充"用的同一份数据。
+     * @return array ['lat'=>string,'lng'=>string,'region'=>string,'city'=>string]
+     */
+    private function geoCoordsFromDict(string $province, string $city): array
+    {
+        $blank = ['lat' => '', 'lng' => '', 'region' => '', 'city' => ''];
+        $province = trim($province); $city = trim($city);
+        if ($province === '' && $city === '') { return $blank; }
+        $doc = json_decode(FileWriter::read('config', 'regions.json'), true);
+        $provinces = is_array($doc) ? ($doc['provinces'] ?? []) : [];
+        $targetProv = null;
+        foreach ($provinces as $pr) {
+            $pn = (string) ($pr['name'] ?? '');
+            if ($province !== '' && ($pn === $province || str_contains($pn, $province) || str_contains($province, $pn))) {
+                $targetProv = $pr; break;
+            }
+        }
+        // 只给了城市没给省份：先按省名匹配（直辖市城市=省名，且 cities 为空），再按城市名全表匹配
+        if ($targetProv === null && $city !== '') {
+            foreach ($provinces as $pr) {
+                $pn = (string) ($pr['name'] ?? '');
+                if ($pn === $city || str_contains($pn, $city) || str_contains($city, $pn)) { $targetProv = $pr; break; }
+            }
+            if ($targetProv === null) {
+                foreach ($provinces as $pr) {
+                    foreach (($pr['cities'] ?? []) as $ct) {
+                        if ((string) ($ct['name'] ?? '') === $city) { $targetProv = $pr; break 2; }
+                    }
+                }
+            }
+        }
+        if ($targetProv === null) { return $blank; }
+        $pn = (string) ($targetProv['name'] ?? '');
+        $center = $targetProv['center'] ?? null; // [lng, lat]
+        $targetCity = null;
+        foreach (($targetProv['cities'] ?? []) as $ct) {
+            $cn = (string) ($ct['name'] ?? '');
+            if ($city !== '' && ($cn === $city || str_contains($cn, $city) || str_contains($city, $cn))) {
+                $targetCity = $ct; break;
+            }
+        }
+        if ($targetCity !== null && is_array($targetCity['center'] ?? null)) {
+            $center = $targetCity['center'];
+            $city = (string) ($targetCity['name'] ?? $city);
+        } elseif ($city === '') {
+            $city = $pn; // 直辖市：城市=省名
+        }
+        $out = ['lat' => '', 'lng' => '', 'region' => (string) ($targetProv['region'] ?? ''), 'city' => $city];
+        if (is_array($center) && isset($center[0], $center[1])) {
+            $out['lng'] = (string) $center[0];
+            $out['lat'] = (string) $center[1];
+        }
+        return $out;
+    }
+
+    /**
+     * 把识别出的 GEO 信息填入 site.company：仅字段为空/默认值时写入，已填的一律不覆盖。
+     * Config::set 是整体覆盖，必须先 get 全量再改回写，避免冲掉其它配置。
+     * @return string[] 实际填入的字段标签（如「联系电话」「省份」）
+     */
+    private function applyGeoInfo(array $info): array
+    {
+        if (empty($info)) { return []; }
+        try {
+            $site = $this->config->get('site');
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $company = is_array($site['company'] ?? null) ? $site['company'] : [];
+        $geo = is_array($company['geo'] ?? null) ? $company['geo'] : ['lat'=>'','lng'=>'','region'=>'','city'=>''];
+        $applied = [];
+
+        $isBlank = static function ($v): bool {
+            return trim((string) $v) === '';
+        };
+        // 字段 => [当前值引用键, 标签, 来源键, 最大长度]
+        $map = [
+            'name'         => ['company_name', '公司全称', 60],
+            'credit_code'  => ['credit_code', '信用代码', 18],
+            'industry'     => ['industry', '所属行业', 40],
+            'description'  => ['description', '公司简介', 120],
+            'address'      => ['address', '详细地址', 160],
+            'province'     => ['province', '省份', 30],
+            'city'         => ['city', '城市', 30],
+            'postal_code'  => ['postal_code', '邮编', 12],
+            'phone'        => ['phone', '联系电话', 40],
+            'email'        => ['email', '邮箱', 80],
+            'service_area' => ['service_area', '服务地区', 120],
+        ];
+        foreach ($map as $field => $rule) {
+            [$srcKey, $label, $maxLen] = $rule;
+            $val = trim((string) ($info[$srcKey] ?? ''));
+            if ($val === '' || !$isBlank($company[$field] ?? '')) { continue; }
+            // 邮箱做基本格式校验，避免把乱文本写进去
+            if ($field === 'email' && !filter_var($val, FILTER_VALIDATE_EMAIL)) { continue; }
+            $company[$field] = mb_substr($val, 0, $maxLen);
+            $applied[] = $label;
+        }
+
+        // 社交账号写入 site.social
+        $social = is_array($site['social'] ?? null) ? $site['social'] : [];
+        // 键 = AI 提取字段名；值 = [展示标签, site.social 里的字段名]
+        $socialMap = [
+            'wechat' => ['微信', 'weixin'], 'qq' => ['QQ', 'qq'],
+            'whatsapp' => ['WhatsApp', 'whatsapp'],
+        ];
+        foreach ($socialMap as $srcKey => $rule) {
+            [$label, $socialField] = $rule;
+            $val = trim((string) ($info[$srcKey] ?? ''));
+            if ($val === '' || !$isBlank($social[$socialField] ?? '')) { continue; }
+            $social[$socialField] = mb_substr($val, 0, 60);
+            $applied[] = $label;
+        }
+
+        // 经纬度：从识别出的省/市用字典匹配城市中心点，仅在 geo 对应字段为空时填入
+        $cityForMatch = (string) ($company['city'] ?? ($info['city'] ?? ''));
+        $coords = $this->geoCoordsFromDict((string) ($company['province'] ?? ''), $cityForMatch);
+        foreach (['lat' => '坐标纬度', 'lng' => '坐标经度', 'region' => '地区', 'city' => '城市(GEO)'] as $gk => $label) {
+            if ($coords[$gk] === '' || !$isBlank($geo[$gk] ?? '')) { continue; }
+            $geo[$gk] = $coords[$gk];
+            $applied[] = $label;
+        }
+        // 用字典标准城市名统一 company.city（如「深圳」→「深圳市」），避免与 geo.city 不一致导致省市联动错位；
+        // 仅在该字段本次确由 AI 填入（非空且原本为空）时改写，不动用户已填的值。
+        if (!empty($coords['city']) && $coords['city'] !== $cityForMatch
+            && $company['city'] === ($info['city'] ?? '')) {
+            $company['city'] = $coords['city'];
+        }
+
+        if (empty($applied)) { return []; }
+        $company['geo'] = $geo;
+        $site['company'] = $company;
+        $site['social'] = $social;
+        try {
+            $this->config->set('site', $site);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        return $applied;
+    }
+
     public function confirm(string $mode = 'publish'): array
     {
         $job = $this->load();
@@ -989,8 +1209,15 @@ final class CollectService
         $this->job = $job;
         $this->save();
         $siteNameApplied = '';
+        $geoInfo = []; $geoApplied = [];
         if ($mode === 'publish' && $written > 0) {
             $siteNameApplied = $this->applySiteName((string) ($job['site_name'] ?? ''));
+            // AI 从本次采集正文里分析联系方式/地区/公司信息，只填站点设置里为空的字段。
+            // 分析失败（AI 未启用/无有效信息）不影响发布，静默跳过。
+            $geoInfo = $this->analyzeGeoInfo($this->buildGeoSample($job['items'] ?? []));
+            if (!empty($geoInfo)) {
+                $geoApplied = $this->applyGeoInfo($geoInfo);
+            }
             Cache::clear(); // 仅发布时精确刷索引
             // B5 增量：把本次成功入库的指纹持久化，作为下次"未变化"比对基准
             $fpStore = json_decode(FileWriter::read('temp', 'collect_fingerprints.json'), true);
@@ -1001,13 +1228,18 @@ final class CollectService
                 }
             }
             FileWriter::writeJson('temp', 'collect_fingerprints.json', $fpStore);
+            // 持久化识别结果，供采集结果页（collect_status）展示
+            $job['geo_info'] = $geoInfo;
+            $job['geo_applied'] = $geoApplied;
+            $this->job = $job;
+            $this->save();
         }
+        $extra = ['site_name_applied' => $siteNameApplied,
+                  'geo_info' => $geoInfo, 'geo_applied' => $geoApplied];
         if ($writeError !== '') {
             return ['ok' => false, 'error' => $writeError, 'written' => $written,
-                    'skipped' => $skipped, 'files' => $files, 'mode' => $mode,
-                    'site_name_applied' => $siteNameApplied];
+                    'skipped' => $skipped, 'files' => $files, 'mode' => $mode] + $extra;
         }
-        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode,
-                'site_name_applied' => $siteNameApplied];
+        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode] + $extra;
     }
 }

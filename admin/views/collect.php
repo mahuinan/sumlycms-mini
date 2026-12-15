@@ -106,6 +106,7 @@ use Mini\CollectService;
           <h3 class="text-base font-bold text-emerald-700 mb-3">✅ 采集完成！</h3>
           <div id="collectSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
           <div id="collectSiteName" class="hidden mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-800"></div>
+          <div id="collectGeoInfo" class="hidden mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900"></div>
           <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h4 class="text-sm font-semibold text-slate-700">📋 内容清单（可逐条预览 / 编辑 / 删除）</h4>
             <div class="flex gap-2">
@@ -283,6 +284,30 @@ use Mini\CollectService;
                   sn.classList.remove('hidden');
                   sn.innerHTML='🔤 识别到网站名称：<strong>'+esc(r.site_name)+'</strong> · 若本站已自定义站点名称，则保留你的设置不覆盖。';
                 }else{ sn.classList.add('hidden'); }
+              }
+              // AI 识别的 GEO 基础信息（联系方式/地区/公司）
+              var gi=$('collectGeoInfo');
+              if(gi){
+                var applied=r.geo_applied||[], info=r.geo_info||{};
+                var detected=[];
+                var labelMap={company_name:'公司全称',credit_code:'信用代码',industry:'行业',description:'简介',
+                  phone:'电话',email:'邮箱',wechat:'微信',qq:'QQ',whatsapp:'WhatsApp',
+                  province:'省份',city:'城市',address:'地址',postal_code:'邮编',service_area:'服务地区'};
+                for(var k in labelMap){ if(info[k]){ detected.push(labelMap[k]+'：'+esc(info[k])); } }
+                if(applied.length||detected.length){
+                  gi.classList.remove('hidden');
+                  var html='<div class="font-semibold mb-1">🗺️ AI 已分析采集内容中的企业信息</div>';
+                  if(applied.length){
+                    html+='<div class="mb-1">✅ 已自动填入 '+applied.length+' 项（仅填空白字段，已填的不覆盖）：<strong>'+esc(applied.join('、'))+'</strong></div>';
+                  }else if(detected.length){
+                    html+='<div class="mb-1">ℹ️ 识别到信息，但对应字段已有内容，未做覆盖。</div>';
+                  }
+                  if(detected.length){
+                    html+='<div class="text-xs opacity-80 leading-relaxed">识别到：'+detected.join(' · ')+'</div>';
+                  }
+                  html+='<div class="text-xs mt-1.5">⚠️ 经纬度为城市中心点建议值，请到「设置 → GEO 基础信息」核对后保存。</div>';
+                  gi.innerHTML=html;
+                }else{ gi.classList.add('hidden'); }
               }
               var items=(r.items||[]).filter(function(it){return it.status==='new';});
               var box=$('collectItems');
