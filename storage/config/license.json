@@ -1,0 +1,55 @@
+{
+    "version": 1,
+    "product": "sumlycms-mini",
+    "installation_id": "ins_3C2D7B71F830100A6E20D56B310209F7",
+    "install_public_key": "dXE8a9FJ+kEAVm3nxtwvLgYqg5YlFGaSyfyAdeHFt0U=",
+    "install_secret_key": "YzgZ5H/wAJl2+x9wlgj/WMup6iGJ0bFVPSqez5Y7CwV1cTxr0Un6QQBWbefG3C8uBiqDliUUZpLJ/IB14cW3RQ==",
+    "license": {
+        "license_id": "LIC-20261126-69140",
+        "product": "sumlycms-mini",
+        "license_type": "perpetual",
+        "licensed_domain": "cms.wang",
+        "include_www": true,
+        "include_subdomains": true,
+        "max_subdomains": 0,
+        "max_installations": 0,
+        "issued_at": "2026-11-26T12:36:54+08:00",
+        "expires_at": null,
+        "status": "active",
+        "features": {
+            "ai_builder": true,
+            "ai_collect": true,
+            "ai_fix": true,
+            "ai_geofaq": true,
+            "ai_assets": true,
+            "remove_branding": true,
+            "commercial": true,
+            "geo": true,
+            "seo": true
+        },
+        "version_permissions": {
+            "min": "1.0.0",
+            "max": "2.x"
+        },
+        "grace_days": 7,
+        "key_id": "mini-ed25519-2026-01",
+        "signature": "3ENcIWa6pPREGkOC0GwbSZ6qkJPd8xx8ljEJJpyGQcOIXm5ULPTBKAuLqo2BTlqrEhGqlossjbAgVbKzDkgPDQ=="
+    },
+    "activation": {
+        "challenge_id": "",
+        "method": "",
+        "record_name": "",
+        "record_value": "",
+        "well_known_path": "",
+        "expires_at": "",
+        "license_key": "",
+        "licensed_domain_hint": ""
+    },
+    "runtime": {
+        "last_sync_at": "2026-11-26T12:59:00+08:00",
+        "last_sync_result": "active",
+        "sync_error": "",
+        "status_override": "",
+        "updated_at": "2026-11-26T12:59:00+08:00"
+    }
+}

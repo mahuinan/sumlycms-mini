@@ -1,0 +1,66 @@
+{
+    "name": "企业官网",
+    "company": {
+        "name": "我的公司",
+        "credit_code": "",
+        "industry": "制造业",
+        "description": "专业从事制造",
+        "address": "南山区科技园1号",
+        "province": "广东",
+        "city": "深圳市",
+        "postal_code": "518000",
+        "country": "CN",
+        "phone": "13800000000",
+        "email": "",
+        "service_area": "全国",
+        "icp": "",
+        "police": "",
+        "geo": {
+            "lat": "22.547",
+            "lng": "114.085947",
+            "region": "华南",
+            "city": "深圳市"
+        }
+    },
+    "social": {
+        "weixin": "wx_collect",
+        "wechat_qr": "",
+        "qq": "",
+        "whatsapp": ""
+    },
+    "default_lang": "zh-CN",
+    "base_url": "",
+    "business_hours": {
+        "mode": "",
+        "weekdays": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+        ],
+        "holiday_note": "",
+        "holiday_date": [
+            "",
+            ""
+        ]
+    },
+    "flags": {
+        "show_map_contact": true,
+        "show_llms_footer": true,
+        "optimize_images": true,
+        "generate_webp": true
+    },
+    "backup": {
+        "root": ""
+    },
+    "unsplash": {
+        "access_key": "",
+        "enabled": false,
+        "auto_compress": true,
+        "max_width": 1200,
+        "per_page": 6
+    }
+}

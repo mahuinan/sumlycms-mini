@@ -1,0 +1,31 @@
+{
+    "checked_at": 1795666933,
+    "result": {
+        "ok": true,
+        "code": "",
+        "error": "",
+        "current": "1.0.1",
+        "latest": "1.0.1",
+        "has_update": false,
+        "can_upgrade": true,
+        "php_ok": true,
+        "requires_php": "8.1",
+        "min_version": "1.0.0",
+        "released_at": "2026-11-25",
+        "notes": "Mini 在线更新能力首发版本。完整版 CMS 的更新体系不参与本通道。",
+        "changelog": [
+            "新增 Mini 独立在线更新通道：后台「在线更新」页支持检查、安装、回滚与更新源设置",
+            "更新清单使用 Ed25519 离线签名验签，更新包按 size + SHA256 逐字节校验，篡改包一律拒绝",
+            "只覆盖程序文件（framework / admin / templates / assets / cli 与 4 个根文件），storage 内容、配置与授权数据永不写入",
+            "升级前自动整包备份到站点根之外，写入或完整性复核失败自动回滚，支持手动回滚",
+            "后台每日最多静默检查一次新版本，侧栏红点提示；检查免费，安装与回滚需商业授权",
+            "侧栏版本号由写死文本改为读取版本真源，升级后自动显示新版本"
+        ],
+        "source": "https://cms.wang/public/download/mini/manifest.json",
+        "package": {
+            "url": "https://cms.wang/public/download/mini/sumlycms-mini-1.0.1.zip",
+            "sha256": "8216be3099e9c84e35665fc77863066bd2b998998bf939f1c9e042ba4c2baa7c",
+            "size": 1775832
+        }
+    }
+}

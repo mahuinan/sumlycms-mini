@@ -1,0 +1,37 @@
+{
+    "source_url": "https://www.sumly.net/",
+    "scan_time": "2026-11-18 14:13:37",
+    "pages_found": 9,
+    "pages_extracted": 7,
+    "issues": [
+        "跳过 https://www.sumly.net/manage/login.php：robots.txt 禁止",
+        "跳过 https://www.sumly.net/manage/register.php：robots.txt 禁止"
+    ],
+    "recommendations": [
+        "建议补全缺失的联系方式并在后台填写 GEO 经纬度"
+    ],
+    "geo_complete": false,
+    "missing_fields": [
+        "未找到电话",
+        "未找到地址"
+    ],
+    "success": 7,
+    "failed": 0,
+    "skipped": 2,
+    "failed_list": [],
+    "skipped_list": [
+        {
+            "url": "https://www.sumly.net/manage/login.php",
+            "skipped": "robots"
+        },
+        {
+            "url": "https://www.sumly.net/manage/register.php",
+            "skipped": "robots"
+        }
+    ],
+    "base_host": "www.sumly.net",
+    "speed_mode": "normal",
+    "scan_mode": "crawl",
+    "sitemap_url": "",
+    "sitemap_urls_found": 0
+}

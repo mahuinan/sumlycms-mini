@@ -1,0 +1,12 @@
+{
+    "version": 1,
+    "default_key": "mini-ed25519-2026-01",
+    "keys": {
+        "mini-ed25519-2026-01": {
+            "public": "9edkBVziRH0fnF+NMcSay4SG/3eXqaLbPJFv8X0o6vQ=",
+            "active": true,
+            "added_at": "2026-11-26T12:43:22+08:00",
+            "source": "bundled"
+        }
+    }
+}
