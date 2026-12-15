@@ -3607,8 +3607,11 @@ function footerHtml(): void {
 $a = (string) ($_GET['a'] ?? 'dashboard');
 
 // ===== 在线更新：每天最多一次静默检查（失败静默，绝不阻断后台；POST 请求已在上方 go() 退出）=====
+// a=update 页面自身会强制联网检测（见 case 'update'），此处跳过以免同一次请求联网两遍拖慢页面。
 $__updAuto = ['has_update' => false];
-try { $__updAuto = (new UpdateManager())->autoCheck(); } catch (\Throwable $__ue) { /* 静默跳过 */ }
+if (($a ?? '') !== 'update') {
+    try { $__updAuto = (new UpdateManager())->autoCheck(); } catch (\Throwable $__ue) { /* 静默跳过 */ }
+}
 
 // 内容资产红点：有待合入的条目，或本地版本落后于总站时提示
 $__csBadge = 0;
@@ -3785,7 +3788,12 @@ switch ($a) {
     // ===== 在线更新（Mini 独立更新器，完整版不参与）=====
     case 'update':
         $__um         = new UpdateManager();
-        $updCheck     = $__um->check(false);
+        // 打开更新页即强制联网检测一次：用户进页面就能看到最新版本、按钮即时就绪，
+        // 不再需要手点「立即检查更新」。网络异常时 check(true) 内部已吞异常返回结构化失败，
+        // 不会阻断页面；按钮是否点亮仍由下方授权 + 环境自检条件决定。
+        $updCheck     = $__um->check(true, 6);
+        // 回填给侧栏更新红点，让本页强制检测的结果与导航提示一致
+        $__updAuto    = $updCheck;
         $updEnv       = $__um->env();
         $updHistory   = $__um->history();
         $updLast      = $__um->lastApply();

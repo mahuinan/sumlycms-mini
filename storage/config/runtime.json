@@ -1,0 +1,41 @@
+{
+    "version": "1.0",
+    "description": "运行模式配置：standalone=独立建站（默认），plugin=旧站增强（只读）。新增模式只改本文件。",
+    "mode": "standalone",
+    "modes": {
+        "standalone": {
+            "label": "独立建站",
+            "icon": "🏠",
+            "summary": "系统部署在独立域名或空目录，作为完整企业官网运行，前台 / 后台 / SEO / GEO / AI / 静态导出全部可用。",
+            "features": [
+                "完整前台与后台管理",
+                "内容管理与 AI 生成（人工审核后发布）",
+                "SEO / GEO 输出：llms.txt、ai.txt、ai-context.json、sitemap.xml、JSON-LD",
+                "行业 GEO 问答库与静态 HTML 导出"
+            ]
+        },
+        "plugin": {
+            "label": "旧站增强（只读）",
+            "icon": "🔌",
+            "summary": "系统安装在已有网站的独立子目录（如 /sumly/），只读扫描采集旧站公开内容，在本系统内建立内容索引与 GEO 知识输出，绝不改动旧站。",
+            "guarantees": [
+                "不覆盖旧站任何原有文件",
+                "不修改旧站 index.php 与核心代码",
+                "不访问或修改旧站数据库",
+                "不改变旧站原有 URL 结构",
+                "不覆盖旧站 CSS / JS",
+                "不覆盖旧站 robots.txt 与 sitemap.xml",
+                "不影响旧站正常访问"
+            ],
+            "features": [
+                "只读扫描采集旧站公开页面（遵守 robots.txt）",
+                "在本系统内建立独立内容索引与 GEO 知识层",
+                "独立输出 llms.txt / ai.txt / ai-context.json / JSON-LD 到本子目录",
+                "可选：提供代码片段由旧站自行引用 GEO 内容（默认不启用）"
+            ],
+            "integration_note": "如需让搜索引擎或 AI 从旧站发现本系统的 GEO 内容，可自行把下方代码片段加入旧站页面 <head>。本系统不会自动写入旧站任何文件。",
+            "integration_snippet": "<!-- 可选：旧站引用 GEO 内容（由站长的旧站自行添加，本系统不自动注入） -->\n<link rel=\"alternate\" type=\"text/plain\" href=\"{{base}}/llms.txt\" title=\"AI 内容索引\">\n<link rel=\"sitemap\" type=\"application/xml\" href=\"{{base}}/sitemap.xml\">"
+        }
+    },
+    "stats_last_ping": 1795690976
+}

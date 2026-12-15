@@ -1,0 +1,178 @@
+{
+    "about.md": {
+        "score": 67,
+        "items": [
+            {
+                "label": "标题",
+                "status": "warn",
+                "score": 12,
+                "message": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）"
+            },
+            {
+                "label": "Meta描述",
+                "status": "warn",
+                "score": 12,
+                "message": "描述仅 14 字符，建议 50-160 字符"
+            },
+            {
+                "label": "H1唯一性",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无额外 H1，页面唯一 H1 由模板输出"
+            },
+            {
+                "label": "图片Alt",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无图片，无需处理 Alt"
+            },
+            {
+                "label": "关键词密度",
+                "status": "warn",
+                "score": 12,
+                "message": "正文过短（36 字），无法评估关键词密度，建议正文不少于 300 字"
+            },
+            {
+                "label": "GEO完整度",
+                "status": "error",
+                "score": 4,
+                "message": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全"
+            }
+        ],
+        "title": "关于我们",
+        "type": "page",
+        "time": "2026-11-26 13:02:24"
+    },
+    "contact.md": {
+        "score": 67,
+        "items": [
+            {
+                "label": "标题",
+                "status": "warn",
+                "score": 12,
+                "message": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）"
+            },
+            {
+                "label": "Meta描述",
+                "status": "warn",
+                "score": 12,
+                "message": "描述仅 15 字符，建议 50-160 字符"
+            },
+            {
+                "label": "H1唯一性",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无额外 H1，页面唯一 H1 由模板输出"
+            },
+            {
+                "label": "图片Alt",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无图片，无需处理 Alt"
+            },
+            {
+                "label": "关键词密度",
+                "status": "warn",
+                "score": 12,
+                "message": "正文过短（27 字），无法评估关键词密度，建议正文不少于 300 字"
+            },
+            {
+                "label": "GEO完整度",
+                "status": "error",
+                "score": 4,
+                "message": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全"
+            }
+        ],
+        "title": "联系我们",
+        "type": "page",
+        "time": "2026-11-26 13:02:24"
+    },
+    "faq.md": {
+        "score": 67,
+        "items": [
+            {
+                "label": "标题",
+                "status": "warn",
+                "score": 12,
+                "message": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）"
+            },
+            {
+                "label": "Meta描述",
+                "status": "warn",
+                "score": 12,
+                "message": "描述仅 9 字符，建议 50-160 字符"
+            },
+            {
+                "label": "H1唯一性",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无额外 H1，页面唯一 H1 由模板输出"
+            },
+            {
+                "label": "图片Alt",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无图片，无需处理 Alt"
+            },
+            {
+                "label": "关键词密度",
+                "status": "warn",
+                "score": 12,
+                "message": "正文过短（64 字），无法评估关键词密度，建议正文不少于 300 字"
+            },
+            {
+                "label": "GEO完整度",
+                "status": "error",
+                "score": 4,
+                "message": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全"
+            }
+        ],
+        "title": "常见问题",
+        "type": "faq",
+        "time": "2026-11-26 13:02:24"
+    },
+    "home.md": {
+        "score": 67,
+        "items": [
+            {
+                "label": "标题",
+                "status": "warn",
+                "score": 12,
+                "message": "标题仅 10 字符，建议 20-60 字符（当前偏短，可能无法完整展示）"
+            },
+            {
+                "label": "Meta描述",
+                "status": "warn",
+                "score": 12,
+                "message": "描述仅 20 字符，建议 50-160 字符"
+            },
+            {
+                "label": "H1唯一性",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无额外 H1，页面唯一 H1 由模板输出"
+            },
+            {
+                "label": "图片Alt",
+                "status": "pass",
+                "score": 20,
+                "message": "正文无图片，无需处理 Alt"
+            },
+            {
+                "label": "关键词密度",
+                "status": "warn",
+                "score": 12,
+                "message": "正文过短（51 字），无法评估关键词密度，建议正文不少于 300 字"
+            },
+            {
+                "label": "GEO完整度",
+                "status": "error",
+                "score": 4,
+                "message": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全"
+            }
+        ],
+        "title": "admin - 首页",
+        "type": "home",
+        "time": "2026-11-26 13:02:24"
+    }
+}

@@ -1,0 +1,168 @@
+{
+    "issues": [
+        {
+            "severity": "error",
+            "file": "about.md",
+            "title": "关于我们",
+            "category": "GEO完整度",
+            "reason": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全",
+            "suggest": "到「设置 → GEO 基础信息」补全服务地区，并在页面 GEO 字段标注地区关键词"
+        },
+        {
+            "severity": "error",
+            "file": "contact.md",
+            "title": "联系我们",
+            "category": "GEO完整度",
+            "reason": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全",
+            "suggest": "到「设置 → GEO 基础信息」补全服务地区，并在页面 GEO 字段标注地区关键词"
+        },
+        {
+            "severity": "error",
+            "file": "faq.md",
+            "title": "常见问题",
+            "category": "GEO完整度",
+            "reason": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全",
+            "suggest": "到「设置 → GEO 基础信息」补全服务地区，并在页面 GEO 字段标注地区关键词"
+        },
+        {
+            "severity": "error",
+            "file": "home.md",
+            "title": "admin - 首页",
+            "category": "GEO完整度",
+            "reason": "未配置服务地区（本站点的 GEO 基础信息未填写），建议到「设置 → GEO 基础信息」补全",
+            "suggest": "到「设置 → GEO 基础信息」补全服务地区，并在页面 GEO 字段标注地区关键词"
+        },
+        {
+            "severity": "warn",
+            "file": "about.md",
+            "title": "关于我们",
+            "category": "标题",
+            "reason": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）",
+            "suggest": "到编辑页「SEO与GEO」标签调整标题（20-60 字，含核心关键词且不堆砌）"
+        },
+        {
+            "severity": "warn",
+            "file": "about.md",
+            "title": "关于我们",
+            "category": "Meta描述",
+            "reason": "描述仅 14 字符，建议 50-160 字符",
+            "suggest": "到编辑页补全 50-160 字摘要，并包含咨询/报价/联系等行动词"
+        },
+        {
+            "severity": "warn",
+            "file": "about.md",
+            "title": "关于我们",
+            "category": "关键词密度",
+            "reason": "正文过短（36 字），无法评估关键词密度，建议正文不少于 300 字",
+            "suggest": "在正文自然融入核心关键词 2-3 次，或在 GEO 设置中填写 geo_keywords"
+        },
+        {
+            "severity": "warn",
+            "file": "about.md",
+            "title": "关于我们",
+            "category": "正文过短",
+            "reason": "正文仅 36 字，内容单薄，收录与排名竞争力弱",
+            "suggest": "补充产品细节/应用场景/常见问题，建议正文不少于 300 字"
+        },
+        {
+            "severity": "warn",
+            "file": "contact.md",
+            "title": "联系我们",
+            "category": "标题",
+            "reason": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）",
+            "suggest": "到编辑页「SEO与GEO」标签调整标题（20-60 字，含核心关键词且不堆砌）"
+        },
+        {
+            "severity": "warn",
+            "file": "contact.md",
+            "title": "联系我们",
+            "category": "Meta描述",
+            "reason": "描述仅 15 字符，建议 50-160 字符",
+            "suggest": "到编辑页补全 50-160 字摘要，并包含咨询/报价/联系等行动词"
+        },
+        {
+            "severity": "warn",
+            "file": "contact.md",
+            "title": "联系我们",
+            "category": "关键词密度",
+            "reason": "正文过短（27 字），无法评估关键词密度，建议正文不少于 300 字",
+            "suggest": "在正文自然融入核心关键词 2-3 次，或在 GEO 设置中填写 geo_keywords"
+        },
+        {
+            "severity": "warn",
+            "file": "contact.md",
+            "title": "联系我们",
+            "category": "正文过短",
+            "reason": "正文仅 27 字，内容单薄，收录与排名竞争力弱",
+            "suggest": "补充产品细节/应用场景/常见问题，建议正文不少于 300 字"
+        },
+        {
+            "severity": "warn",
+            "file": "faq.md",
+            "title": "常见问题",
+            "category": "标题",
+            "reason": "标题仅 4 字符，建议 20-60 字符（当前偏短，可能无法完整展示）",
+            "suggest": "到编辑页「SEO与GEO」标签调整标题（20-60 字，含核心关键词且不堆砌）"
+        },
+        {
+            "severity": "warn",
+            "file": "faq.md",
+            "title": "常见问题",
+            "category": "Meta描述",
+            "reason": "描述仅 9 字符，建议 50-160 字符",
+            "suggest": "到编辑页补全 50-160 字摘要，并包含咨询/报价/联系等行动词"
+        },
+        {
+            "severity": "warn",
+            "file": "faq.md",
+            "title": "常见问题",
+            "category": "关键词密度",
+            "reason": "正文过短（64 字），无法评估关键词密度，建议正文不少于 300 字",
+            "suggest": "在正文自然融入核心关键词 2-3 次，或在 GEO 设置中填写 geo_keywords"
+        },
+        {
+            "severity": "warn",
+            "file": "faq.md",
+            "title": "常见问题",
+            "category": "正文过短",
+            "reason": "正文仅 64 字，内容单薄，收录与排名竞争力弱",
+            "suggest": "补充产品细节/应用场景/常见问题，建议正文不少于 300 字"
+        },
+        {
+            "severity": "warn",
+            "file": "home.md",
+            "title": "admin - 首页",
+            "category": "标题",
+            "reason": "标题仅 10 字符，建议 20-60 字符（当前偏短，可能无法完整展示）",
+            "suggest": "到编辑页「SEO与GEO」标签调整标题（20-60 字，含核心关键词且不堆砌）"
+        },
+        {
+            "severity": "warn",
+            "file": "home.md",
+            "title": "admin - 首页",
+            "category": "Meta描述",
+            "reason": "描述仅 20 字符，建议 50-160 字符",
+            "suggest": "到编辑页补全 50-160 字摘要，并包含咨询/报价/联系等行动词"
+        },
+        {
+            "severity": "warn",
+            "file": "home.md",
+            "title": "admin - 首页",
+            "category": "关键词密度",
+            "reason": "正文过短（51 字），无法评估关键词密度，建议正文不少于 300 字",
+            "suggest": "在正文自然融入核心关键词 2-3 次，或在 GEO 设置中填写 geo_keywords"
+        },
+        {
+            "severity": "warn",
+            "file": "home.md",
+            "title": "admin - 首页",
+            "category": "正文过短",
+            "reason": "正文仅 51 字，内容单薄，收录与排名竞争力弱",
+            "suggest": "补充产品细节/应用场景/常见问题，建议正文不少于 300 字"
+        }
+    ],
+    "total": 20,
+    "errors": 4,
+    "warns": 16,
+    "pages": 4
+}

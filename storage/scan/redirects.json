@@ -1,0 +1,8 @@
+{
+    "/pricing.php": "/product/pricing",
+    "/web_dw.php": "/service/web_dw",
+    "/cx_dg.php": "/service/cx_dg",
+    "/idc_dg.php": "/service/idc_dg",
+    "/licence.php": "/service/licence",
+    "/contact.php": "/contact"
+}
