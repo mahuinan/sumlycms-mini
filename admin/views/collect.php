@@ -105,6 +105,7 @@ use Mini\CollectService;
         <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hidden" id="collectStep3">
           <h3 class="text-base font-bold text-emerald-700 mb-3">✅ 采集完成！</h3>
           <div id="collectSummary" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
+          <div id="collectSiteName" class="hidden mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-800"></div>
           <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h4 class="text-sm font-semibold text-slate-700">📋 内容清单（可逐条预览 / 编辑 / 删除）</h4>
             <div class="flex gap-2">
@@ -144,7 +145,7 @@ use Mini\CollectService;
         (function(){
           var $ = function(id){return document.getElementById(id);};
           var esc = function(s){var d=document.createElement('div');d.textContent=(s==null?'':String(s));return d.innerHTML;};
-          var timer = null, editing = {}, prepTimer = null, prepStart = 0, stepping = false;
+          var timer = null, editing = {}, prepTimer = null, prepStart = 0, stepping = false, appliedSiteName = '';
 
           // 准备阶段进度条与计时
           function prepStartClock(){
@@ -220,6 +221,7 @@ use Mini\CollectService;
               stepping = false;
               // 任务已完成（含服务端已收尾）时无条件进结果页，避免卡在进度视图
               if(r.ok && (r.done || r.already_done)){
+                if(r.publish && r.publish.site_name_applied){ appliedSiteName=r.publish.site_name_applied; }
                 clearInterval(timer); timer=null;
                 setTimeout(renderResult, 400);
                 return;
@@ -272,6 +274,16 @@ use Mini\CollectService;
                 '<div class="bg-slate-50 rounded-lg p-3 text-center"><div class="text-2xl font-bold text-slate-700">'+(s.exists||0)+'</div><div class="text-xs text-slate-500">已存在并跳过</div></div>'+
                 '<div class="bg-amber-50 rounded-lg p-3 text-center"><div class="text-2xl font-bold text-amber-700">'+(s.failed||0)+'</div><div class="text-xs text-amber-700">抓取失败</div></div>'+
                 '<div class="bg-blue-50 rounded-lg p-3 text-center"><div class="text-2xl font-bold text-blue-700">'+(s.skipped||0)+'</div><div class="text-xs text-blue-700">非公开页跳过</div></div>';
+              var sn=$('collectSiteName');
+              if(sn){
+                if(appliedSiteName){
+                  sn.classList.remove('hidden');
+                  sn.innerHTML='🔤 已自动填入站点名称：<strong>'+esc(appliedSiteName)+'</strong>。可到「设置」中修改。';
+                }else if(r.site_name){
+                  sn.classList.remove('hidden');
+                  sn.innerHTML='🔤 识别到网站名称：<strong>'+esc(r.site_name)+'</strong> · 若本站已自定义站点名称，则保留你的设置不覆盖。';
+                }else{ sn.classList.add('hidden'); }
+              }
               var items=(r.items||[]).filter(function(it){return it.status==='new';});
               var box=$('collectItems');
               if(!items.length){

@@ -45,7 +45,7 @@ final class CollectService
     private function blankJob(): array
     {
         return [
-            'status' => 'idle', 'source_url' => '', 'base_host' => '',
+            'status' => 'idle', 'source_url' => '', 'base_host' => '', 'site_name' => '',
             'options' => [], 'queue' => [], 'visited' => [], 'items' => [],
             'fingerprints' => [], // urlKey => 上次采集指纹（增量/变化对比基准）
             'progress' => ['total' => 0, 'done' => 0, 'message' => ''],
@@ -129,6 +129,29 @@ final class CollectService
             return ['ok' => false, 'error' => '无法解析源站主机，请检查网址'];
         }
 
+        // 站点名称：从真正的首页单独抓一次提取，失败则留空，不影响采集主流程。
+        // 用户可能输入的是具体页（如 web_dw.php），所以这里取 origin 根而非 source。
+        $siteName = '';
+        try {
+            $sp = parse_url($source);
+            $origin = is_array($sp) && !empty($sp['scheme']) && !empty($sp['host'])
+                ? $sp['scheme'] . '://' . $sp['host'] . '/' : $source;
+            $nf = new WebFetcher();
+            $nf->config['max_pages'] = 1;
+            $nf->config['respect_robots'] = false;
+            $nf->config['timeout_connect'] = 6;
+            $nf->config['timeout_total'] = 10;
+            if ($nf->init($origin)) {
+                $nfReport = $nf->run(false);
+                $nfFirst = $nfReport['results'][0] ?? [];
+                if (!empty($nfFirst['content'])) {
+                    $siteName = $this->extractSiteName((string) $nfFirst['content']);
+                }
+            }
+        } catch (\Throwable $e) {
+            $siteName = '';
+        }
+
         $queue = [];
         // 具体页面模式：用户输入的是明确页面（如 /web_dw.php）而非首页时，只采这一页。
         // 不再用 sitemap 全站清单覆盖——此前只要源站有 sitemap，就把整站 URL 当队列，
@@ -195,6 +218,7 @@ final class CollectService
         $this->job['status'] = 'running';
         $this->job['source_url'] = $sourceLabel;
         $this->job['base_host'] = strtolower((string) parse_url($source, PHP_URL_HOST));
+        $this->job['site_name'] = $siteName;
         $this->job['options'] = $opts;
         $this->job['queue'] = $queue;
         $this->job['fingerprints'] = $baseline;
@@ -426,6 +450,43 @@ final class CollectService
         return ['title' => $title, 'h1' => $h1, 'headings' => $heads, 'body' => $body,
                 'images' => $images, 'lastmod' => $lastmod, 'fingerprint' => $fingerprint,
                 'plans' => $plans];
+    }
+
+    /**
+     * 从首页 HTML 提取站点名称：og:site_name / application-name / <title> / logo alt。
+     * 只取一个像站点名的短文本，供发布时自动填入站点设置（不覆盖用户已改过的值）。
+     */
+    private function extractSiteName(string $html): string
+    {
+        $html = $this->normalizeEncoding($html);
+        $dom = new \DOMDocument();
+        @$dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'));
+        $xp = new \DOMXPath($dom);
+        $val = static function (string $q) use ($xp): string {
+            $n = $xp->query($q)->item(0);
+            return $n ? trim($n->nodeValue) : '';
+        };
+        $candidates = [
+            $val('//meta[@property="og:site_name"]/@content'),
+            $val('//meta[@name="og:site_name"]/@content'),
+            $val('//meta[@property="application-name"]/@content'),
+            $val('//meta[@name="application-name"]/@content'),
+        ];
+        foreach ($candidates as $c) {
+            $c = trim($c);
+            if ($c !== '') { return mb_substr($c, 0, 40); }
+        }
+        $title = $val('//title');
+        if ($title !== '') {
+            $t = trim(html_entity_decode($title, ENT_QUOTES, 'UTF-8'));
+            $t = preg_replace('#\s*[-|:]\s*(首页|官网|welcome|home|index).*$#iu', '', $t) ?? $t;
+            $t = trim($t);
+            $meaningless = ['', '首页', '主页', 'untitled', 'untitled document', 'home', 'index', 'welcome', 'default'];
+            if ($t !== '' && mb_strlen($t) <= 40 && !in_array(mb_strtolower($t), $meaningless, true)) { return $t; }
+        }
+        $logo = $val('//img[contains(translate(@class,"LOGO","logo"),"logo")]/@alt');
+        $logo = trim($logo);
+        return $logo !== '' ? mb_substr($logo, 0, 40) : '';
     }
 
     /**
@@ -810,6 +871,28 @@ final class CollectService
      * 确认入库：写入 status=new 的项，同 slug 旧内容备份后替换。
      * 绝不删除现有内容、不生成 301、不清空缓存目录（只精确刷索引）。
      */
+    /**
+     * 把采集到的站点名称填入站点设置：仅当前名称为空或默认值时写入，避免覆盖用户已改过的名字。
+     * Config::set 是整体覆盖，必须先 get 全量再改 name 回写。
+     * @return string 实际写入的名称；未写入返回空串
+     */
+    private function applySiteName(string $detected): string
+    {
+        $detected = trim($detected);
+        if ($detected === '') { return ''; }
+        try {
+            $site = $this->config->get('site');
+            $current = trim((string) ($site['name'] ?? ''));
+            $placeholders = ['', '企业官网', 'admin', '企业网站', '新企业官网'];
+            if (!in_array($current, $placeholders, true)) { return ''; }
+            $site['name'] = mb_substr($detected, 0, 40);
+            $this->config->set('site', $site);
+            return $site['name'];
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
     public function confirm(string $mode = 'publish'): array
     {
         $job = $this->load();
@@ -905,7 +988,9 @@ final class CollectService
         }
         $this->job = $job;
         $this->save();
+        $siteNameApplied = '';
         if ($mode === 'publish' && $written > 0) {
+            $siteNameApplied = $this->applySiteName((string) ($job['site_name'] ?? ''));
             Cache::clear(); // 仅发布时精确刷索引
             // B5 增量：把本次成功入库的指纹持久化，作为下次"未变化"比对基准
             $fpStore = json_decode(FileWriter::read('temp', 'collect_fingerprints.json'), true);
@@ -919,8 +1004,10 @@ final class CollectService
         }
         if ($writeError !== '') {
             return ['ok' => false, 'error' => $writeError, 'written' => $written,
-                    'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
+                    'skipped' => $skipped, 'files' => $files, 'mode' => $mode,
+                    'site_name_applied' => $siteNameApplied];
         }
-        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode];
+        return ['ok' => true, 'written' => $written, 'skipped' => $skipped, 'files' => $files, 'mode' => $mode,
+                'site_name_applied' => $siteNameApplied];
     }
 }
