@@ -1,6 +1,6 @@
 <?php
 /** 全站统一 head：SEO + GEO 元信息自动注入，模板不含业务逻辑。 */
-/** @var string $page_title $page_description $page_keywords $canonical_url $og_url $json_ld */
+/** @var string $page_title $page_title_full $page_description $page_keywords $canonical_url $og_url $json_ld */
 /** @var string $geo_region $geo_city $geo_lat $geo_lng $base_url $site_name $site_url */
 /** @var string $breadcrumb_json_ld */
 /** @var callable $e $path */
@@ -24,7 +24,7 @@ if ($__rImg === '' && $__rProf['og_default_image'] !== '') {
 ?>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= $e($page_title) ?> - <?= $e($site_name) ?></title>
+<title><?= $e($page_title_full ?? ($page_title . ' - ' . $site_name)) ?></title>
 <meta name="description" content="<?= $e($page_description) ?>">
 <meta name="keywords" content="<?= $e($page_keywords ?? '') ?>">
 <meta name="robots" content="<?= $e(\Mini\Rules::robots($__r404)) ?>">
@@ -34,19 +34,19 @@ if ($__rImg === '' && $__rProf['og_default_image'] !== '') {
 <meta property="og:type" content="<?= $e($__rOgType) ?>">
 <meta property="og:locale" content="<?= $e($__rProf['locale']) ?>">
 <meta property="og:site_name" content="<?= $e($site_name) ?>">
-<meta property="og:title" content="<?= $e($page_title) ?>">
+<meta property="og:title" content="<?= $e($page_title_full ?? $page_title) ?>">
 <meta property="og:description" content="<?= $e($page_description) ?>">
 <meta property="og:url" content="<?= $e($og_url ?? $canonical_url) ?>">
 <?php if ($__rImg !== ''): ?>
 <meta property="og:image" content="<?= $e($__rImg) ?>">
-<meta property="og:image:alt" content="<?= $e($page_title) ?>">
+<meta property="og:image:alt" content="<?= $e($page_title_full ?? $page_title) ?>">
 <?php endif; ?>
 <?php if ($__rIsArt && $__rIso !== ''): ?>
 <meta property="article:published_time" content="<?= $e($__rIso) ?>">
 <meta property="article:modified_time" content="<?= $e($__rIso) ?>">
 <?php endif; ?>
 <meta name="twitter:card" content="<?= $__rImg !== '' ? 'summary_large_image' : 'summary' ?>">
-<meta name="twitter:title" content="<?= $e($page_title) ?>">
+<meta name="twitter:title" content="<?= $e($page_title_full ?? $page_title) ?>">
 <meta name="twitter:description" content="<?= $e($page_description) ?>">
 <?php if ($__rImg !== ''): ?>
 <meta name="twitter:image" content="<?= $e($__rImg) ?>">

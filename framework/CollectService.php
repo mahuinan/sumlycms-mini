@@ -1202,6 +1202,24 @@ final class CollectService
             ];
             // 溯源只存 frontmatter（source_url），不写入正文：正文对外展示，不应暴露采集来源
             $body = (string) ($it['body'] ?? '');
+            // SEO 兜底：采集页 tags/summary 为空时从正文自动提取热门关键词与摘要，
+            // 供前台 <title> 拼接与 meta 使用；已有值不覆盖。失败静默、不影响发布。
+            if (empty($meta['tags']) || trim((string) ($meta['summary'] ?? '')) === '') {
+                try {
+                    if (empty($meta['tags'])) {
+                        $meta['tags'] = Keywords::fromTitle((string) ($meta['title'] ?? ''));
+                        if (count($meta['tags']) < 3) {
+                            foreach (Keywords::extract($body, 5) as $w) {
+                                if (count($meta['tags']) >= 5) { break; }
+                                if (!in_array($w, $meta['tags'], true)) { $meta['tags'][] = $w; }
+                            }
+                        }
+                    }
+                    if (trim((string) ($meta['summary'] ?? '')) === '') {
+                        $meta['summary'] = Keywords::summary($body);
+                    }
+                } catch (\Throwable $e) { /* 提取失败不影响采集发布 */ }
+            }
             $content = MarkdownFrontmatter::build($meta, $body);
             // 写入失败（如目标目录属主错误）不应抛 Fatal，改为捕获并把具体原因回传前端
             try {

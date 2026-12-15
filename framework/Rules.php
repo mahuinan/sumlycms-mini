@@ -34,6 +34,11 @@ final class Rules
                 'website_value' => 'website', 'article_value' => 'article',
                 'website_templates' => ['home', 'list', '404'], 'website_slugs' => ['home', 'contact', 'faq'],
                 'article_time' => true, 'webpage_extra_jsonld' => true, 'absolute_image' => true,
+                // SEO：标题自动拼接热门关键词（页面标题 - 关键词 - 站点名）；关键词数上限
+                'title_keywords' => true,
+                'title_keywords_max' => 3,
+                // 摘要/关键词缺失时，是否在渲染期从正文自动兜底提取（存量页面无需重采也有 SEO 元信息）
+                'auto_excerpt' => true,
             ],
             'content' => [
                 'body_format' => 'html',
