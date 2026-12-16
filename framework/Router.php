@@ -147,7 +147,13 @@ final class Router
         $meta = $doc['meta'];
         $co = isset($this->site['company']) ? $this->site['company'] : [];
         $geo = isset($co['geo']) ? $co['geo'] : [];
-        $pageTitle = $meta['title'] !== '' ? $meta['title'] : (isset($this->site['name']) ? $this->site['name'] : '首页');
+        // SEO：采集来的标题常以域名开头（如「sumly.net 互联网解决方案服务商」），
+        // <title> 与关键词中都不应出现域名，统一剔除后再拼接。
+        $rawTitle = $meta['title'] !== '' ? $meta['title'] : (isset($this->site['name']) ? $this->site['name'] : '首页');
+        $pageTitle = Keywords::removeDomains((string) $rawTitle);
+        if ($pageTitle === '') {
+            $pageTitle = site_display_name($this->site, '首页');
+        }
         $desc = $meta['summary'] !== '' ? $meta['summary'] : (string) (isset($co['description']) ? $co['description'] : '');
         $siteName = site_display_name($this->site, '');
         // --- SEO 自动兜底：存量页面 tags/summary 为空时从正文提取，无需重新采集 ---
@@ -161,10 +167,19 @@ final class Router
             }
         }
         $kwList = array_values(array_filter(array_map('trim', (array) (isset($meta['tags']) ? $meta['tags'] : [])), 'strlen'));
+        // 关键词里也不允许出现域名（存量 tags 可能带域名）
+        $kwList = array_values(array_filter(array_map(static function ($w) {
+            $c = Keywords::removeDomains((string) $w);
+            return $c === '' ? null : $c;
+        }, $kwList)));
         if ($autoExcerpt && !$kwList) {
             try {
-                // 标题切分词优先（采集页标题常含核心词），正文词频补充
-                $kwList = Keywords::fromTitle((string) (isset($meta['title']) ? $meta['title'] : ''), 5);
+                // 标题切分词优先（先剔除域名，避免把 sumly.net 当关键词），正文词频补充
+                $kwList = Keywords::fromTitle((string) ($pageTitle !== '' ? $pageTitle : (isset($meta['title']) ? $meta['title'] : '')), 5);
+                $kwList = array_values(array_filter(array_map(static function ($w) {
+                    $c = Keywords::removeDomains((string) $w);
+                    return $c === '' ? null : $c;
+                }, $kwList)));
                 if (count($kwList) < 3 && $bodyText !== '') {
                     $more = Keywords::extract($bodyText, (int) Rules::get('seo.title_keywords_max', 3));
                     foreach ($more as $w) {
@@ -275,8 +290,9 @@ final class Router
         $parts = [];
         $tags = (isset($meta['tags']) ? $meta['tags'] : []) ? isset($meta['tags']) ? $meta['tags'] : [] : $fallbackTags;
         foreach ((array) $tags as $t) {
-            if (trim((string) $t) !== '') {
-                $parts[] = trim((string) $t);
+            $t = Keywords::removeDomains(trim((string) $t));
+            if ($t !== '') {
+                $parts[] = $t;
             }
         }
         // GEO v1.1：页面级地区关键词并入 meta keywords

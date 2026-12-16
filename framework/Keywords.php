@@ -195,6 +195,29 @@ final class Keywords
         return $out;
     }
     /**
+     * 从文本中移除域名/网址（SEO：<title> 与关键词不应出现站点域名）。
+     * 覆盖 http(s)://、www.、裸域名、带端口与路径；保留中文与正常词组。
+     * 只处理「标签.后缀」形态，避免误伤 v1.0 / 8.1 之类版本号。
+     * @return string
+     */
+    public static function removeDomains($text)
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+        // 1) 带协议的完整 URL
+        $text = preg_replace('~[a-z][a-z0-9+.-]*://[^\s，,、;；|]+~iu', '', $text);
+        // 2) www. 或裸域名（含多级后缀 com.cn、端口、路径）
+        $domain = '(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,24}';
+        $text = preg_replace('~' . $domain . '(?::\d+)?(?:/[^\s，,、;；|]*)?~iu', '', (string) $text);
+        // 3) 清理残留分隔符：折叠重复、去首尾
+        $text = preg_replace('~([_\-|])\1+~u', '$1', (string) $text);
+        $text = preg_replace('~^[\s_\-|、,，]+~u', '', (string) $text);
+        $text = preg_replace('~[\s_\-|、,，]+$~u', '', (string) $text);
+        return trim((string) $text);
+    }
+    /**
      * 摘要兜底：正文纯文本前 N 字，按句号/换行收尾，避免截断到半个词。
      * @return string 摘要，无法提取时返回空串
      */
