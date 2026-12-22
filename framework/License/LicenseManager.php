@@ -144,14 +144,21 @@ final class LicenseManager
             $rel = '.well-known/sumly-license-verification.txt';
         }
         $root = \Mini\Loader::root();
-        // 例：/www/wwwroot/mini.cms.wang
         $parent = dirname($root);
-        // 例：/www/wwwroot
         $all = $this->storage->all();
         $custom = trim((string) (isset($all['license_verification_webroot']) ? $all['license_verification_webroot'] : ''));
         $candidates = [];
         if ($custom !== '') {
             $candidates[] = $custom;
+        }
+        // 本站部署在注册主域下的子目录时，逐级向上找目录名与主域匹配的祖先目录
+        $cur = rtrim($root, '/');
+        for ($i = 0; $i < 8 && $cur !== '' && $cur !== dirname($cur); $i++) {
+            $base = basename($cur);
+            if ($base === $registrable || $base === 'www.' . $registrable) {
+                $candidates[] = $cur;
+            }
+            $cur = dirname($cur);
         }
         // 宝塔/常见面板：兄弟目录即主域；再兼容 www.主域
         $candidates[] = $parent . '/' . $registrable;
