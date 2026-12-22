@@ -54,6 +54,12 @@ if (PHP_VERSION_ID >= 70300) {
     session_set_cookie_params(SESSION_TTL, '/', '', false, true);
 }
 session_start();
+// 后台页面禁止浏览器缓存：避免旧版表单在升级后被仍打开的标签页或缓存复用，误把分批接口当普通表单提交
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: Thu, 19 Nov 1981 08:52:00 GMT');
+}
 define('MINI_ADMIN_VIEW_ENTRY', true);
 // ---- 安全守卫：敏感目录/文件禁止 web 访问（PHP 层兜底） ----
 if (Guard::isBlocked(\Mini\Env::requestPath())) {
@@ -2399,6 +2405,10 @@ if (Env::requestMethod() === 'POST') {
             saveGeoDraft([]);
             go('index.php?a=ai&ok=geo_reject');
         case 'scan':
+            // 分批扫描接口只允许页面内 AJAX 调用；旧版缓存页面直接原生 POST 时不允许吐裸 JSON
+            if (strtolower((string) (isset($_SERVER['HTTP_X_REQUESTED_WITH']) ? $_SERVER['HTTP_X_REQUESTED_WITH'] : '')) !== 'xmlhttprequest') {
+                go('index.php?a=migrate&err=stale_page');
+            }
             $url = trim((string) (isset($_POST['url']) ? $_POST['url'] : ''));
             $maxPages = max(1, min(100, (int) (isset($_POST['max_pages']) ? $_POST['max_pages'] : 30)));
             $depth = max(0, min(5, (int) (isset($_POST['depth']) ? $_POST['depth'] : 3)));
@@ -2416,6 +2426,9 @@ if (Env::requestMethod() === 'POST') {
             FileWriter::writeJson('temp', 'scan_state.json', ['state' => $fetcher->exportState(), 'url' => $url, 'mode' => $scanMode, 'speed' => $speed, 'discover_links' => $scanMode !== 'sitemap', 'per_step' => $speed === 'slower' ? 1 : ($speed === 'slow' ? 2 : 3), 'started_at' => date('Y-m-d H:i:s')]);
             jsonOut(['ok' => true, 'done' => false, 'fetched' => 0, 'total' => $maxPages]);
         case 'scan_step':
+            if (strtolower((string) (isset($_SERVER['HTTP_X_REQUESTED_WITH']) ? $_SERVER['HTTP_X_REQUESTED_WITH'] : '')) !== 'xmlhttprequest') {
+                go('index.php?a=migrate&err=stale_page');
+            }
             $saved = json_decode(FileWriter::read('temp', 'scan_state.json'), true);
             if (!is_array($saved) || !is_array(isset($saved['state']) ? $saved['state'] : null)) {
                 jsonOut(['ok' => false, 'error' => '没有进行中的扫描任务，请重新开始扫描']);
