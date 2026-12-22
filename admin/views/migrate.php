@@ -3,6 +3,10 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) { http_response_code(403); exit; }
 use Mini\FileWriter;
 use Mini\AIClient;
         headerHtml('migrate');
+        if (($_GET['err'] ?? '') === 'stale_page') {
+            echo '<div class="flex items-center gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-300 text-amber-900">'
+                . '<span class="font-bold">⚠️</span><span>检测到旧版页面提交，已拦截。请按 <strong>Ctrl + F5</strong> 强制刷新本页，再点击「开始扫描」。</span></div>';
+        }
         $__migAiOn = AIClient::fromConfig($config)->available();
         if (!$__migAiOn) {
             echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">'
@@ -236,7 +240,7 @@ use Mini\AIClient;
             echo '</div>'; // panel map 结束
         }
         echo '<script>'
-            . 'function miniScanPost(body){return fetch("index.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:body}).then(function(r){return r.json();});}'
+            . 'function miniScanPost(body){return fetch("index.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8","X-Requested-With":"XMLHttpRequest"},body:body}).then(function(r){return r.json();});}'
             . 'function miniStartScan(f){'
             . 'var btn=document.getElementById("miniScanBtn"),box=document.getElementById("miniScanProgress");'
             . 'var bar=document.getElementById("miniScanBar"),txt=document.getElementById("miniScanText"),num=document.getElementById("miniScanNum");'
