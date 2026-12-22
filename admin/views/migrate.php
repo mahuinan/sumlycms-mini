@@ -54,7 +54,7 @@ use Mini\AIClient;
         echo '<div class="mini-migrate-panel" data-panel="scan">';
         echo '<div class="bg-white rounded-xl border border-slate-200 p-5 mb-5 shadow-sm">'
             . '<h2 class="text-sm font-semibold text-slate-800 m-0 mb-4 pl-3 border-l-4 border-blue-600">扫描旧站</h2>'
-            . '<form method="post"><input type="hidden" name="do" value="scan">'
+            . '<form method="post" id="miniScanForm" onsubmit="return miniStartScan(this);"><input type="hidden" name="do" value="scan">'
             . '<div class="mb-4"><label class="block text-xs text-slate-500 mb-1.5">采集方式</label><select name="scan_mode" id="scan_mode" class="' . ic() . '">'
             . '<option value="crawl">普通链接发现（沿页面链接逐层抓取）</option>'
             . '<option value="sitemap">从 sitemap.xml 采集（按站点地图清单抓取）</option>'
@@ -73,7 +73,12 @@ use Mini\AIClient;
             . '<div><label class="block text-xs text-slate-500 mb-1.5">最大抓取页数（默认30）</label><input name="max_pages" type="number" value="30" class="' . ic() . '"></div>'
             . '<div id="scan_depth_field"><label class="block text-xs text-slate-500 mb-1.5">链接深入层级（默认3）</label><input name="depth" type="number" value="3" class="' . ic() . '"></div></div>'
             . '<p class="text-xs text-slate-400 mt-3 mb-0" id="scan_mode_note">自动排除后台/登录/购物车路径与图片、PDF 等静态文件；仅限同域名；UA 随机轮换、失败自动退避重试。</p>'
-            . '<div class="mt-5"><button class="' . bc() . '">⇩ 开始扫描</button></div></form></div>';
+            . '<div class="mt-5"><button class="' . bc() . '" id="miniScanBtn">⇩ 开始扫描</button></div>'
+            . '<div id="miniScanProgress" class="mt-4 hidden">'
+            . '<div class="flex justify-between text-xs text-slate-500 mb-1"><span id="miniScanText">正在分批扫描…</span><span id="miniScanNum"></span></div>'
+            . '<div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden"><div id="miniScanBar" class="h-2 bg-blue-600 rounded-full" style="width:0%"></div></div>'
+            . '<p class="text-xs text-slate-400 mt-1.5 mb-0">分小批抓取，每批几秒，过程中请勿关闭页面。</p></div>'
+            . '</form></div>';
         echo '</div>'; // panel scan 结束
         // sitemap 模式联动：切换提示文案并隐藏「链接深入层级」
         echo '<script>(function(){var s=document.getElementById("scan_mode");if(!s){return;}'
@@ -230,6 +235,29 @@ use Mini\AIClient;
             echo '</div>';
             echo '</div>'; // panel map 结束
         }
+        echo '<script>'
+            . 'function miniScanPost(body){return fetch("index.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:body}).then(function(r){return r.json();});}'
+            . 'function miniStartScan(f){'
+            . 'var btn=document.getElementById("miniScanBtn"),box=document.getElementById("miniScanProgress");'
+            . 'var bar=document.getElementById("miniScanBar"),txt=document.getElementById("miniScanText"),num=document.getElementById("miniScanNum");'
+            . 'if(!btn||!box)return true;'
+            . 'btn.disabled=true;box.classList.remove("hidden");bar.style.width="2%";txt.textContent="正在启动扫描…";num.textContent="";'
+            . 'var p=new URLSearchParams();new FormData(f).forEach(function(v,k){p.append(k,v);});'
+            . 'miniScanPost(p.toString()).then(function(d){'
+            . 'if(!d||!d.ok)throw new Error((d&&d.error)||"启动失败");'
+            . 'miniScanStep(d,bar,txt,num,btn);'
+            . '}).catch(function(err){btn.disabled=false;txt.textContent="扫描失败："+err.message;});'
+            . 'return false;}'
+            . 'function miniScanStep(d,bar,txt,num,btn){'
+            . 'var pct=Math.min(100,Math.round((d.fetched||0)*100/Math.max(1,d.total||1)));'
+            . 'bar.style.width=Math.max(pct,3)+"%";txt.textContent=d.done?"扫描完成，正在生成报告…":"正在分批扫描…";'
+            . 'num.textContent=(d.fetched||0)+" / "+(d.total||0);'
+            . 'if(d.done){if(d.redirect){location.href=d.redirect;}else{btn.disabled=false;txt.textContent="完成";}return;}'
+            . 'setTimeout(function(){miniScanPost("do=scan_step").then(function(r){'
+            . 'if(!r||!r.ok)throw new Error((r&&r.error)||"扫描中断");'
+            . 'miniScanStep(r,bar,txt,num,btn);'
+            . '}).catch(function(err){btn.disabled=false;txt.textContent="扫描失败："+err.message;});},250);}'
+            . '</script>';
         echo '<script>(function(){'
             . 'var nav=document.getElementById("miniMigrateTabs");'
             . 'var btns=nav?nav.querySelectorAll("button[data-tab]"):[];'

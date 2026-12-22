@@ -233,9 +233,14 @@ final class WebFetcher
      * 执行完整抓取流程，返回统一报告。
      * $discoverLinks=false 时只抓队列中的 URL（sitemap 清单模式），不再从 HTML 里发现新链接。
      */
-    public function run(bool $discoverLinks = true): array
+    public function run(bool $discoverLinks = true, float $maxSeconds = 0.0, int $maxRequests = 0): array
     {
+        $started = microtime(true);
+        $requests = 0;
+        $completed = true;
         while (!empty($this->queue) && $this->pageCount < (int) $this->config['max_pages']) {
+            if ($maxRequests > 0 && $requests >= $maxRequests) { $completed = false; break; }
+            if ($maxSeconds > 0 && microtime(true) - $started >= $maxSeconds) { $completed = false; break; }
             $item = array_shift($this->queue);
             $url  = (string) $item['url'];
             $depth = (int) $item['depth'];
@@ -253,6 +258,7 @@ final class WebFetcher
             }
 
             $result = $this->fetchPage($url);
+            $requests++;
             $this->visited[$url] = $result;
 
             if (!empty($result['success'])) {
@@ -268,10 +274,53 @@ final class WebFetcher
             }
 
             if ($this->pageCount < (int) $this->config['max_pages'] && !empty($this->queue)) {
+                if ($maxSeconds > 0 && microtime(true) - $started + (float) $this->config['max_delay'] >= $maxSeconds) {
+                    $completed = false;
+                    break;
+                }
                 $this->randomDelay();
             }
         }
-        return $this->generateReport();
+        return $this->generateReport($completed);
+    }
+
+    /** 导出/恢复分批执行所需的全部可变状态 */
+    public function exportState(): array
+    {
+        return [
+            'config'            => $this->config,
+            'queue'             => $this->queue,
+            'visited'           => $this->visited,
+            'results'           => $this->results,
+            'pageCount'         => $this->pageCount,
+            'baseHost'          => $this->baseHost,
+            'robotsDisallow'    => $this->robotsDisallow,
+            'robotsSitemaps'    => $this->robotsSitemaps,
+            'sitemapFetched'    => $this->sitemapFetched,
+            'sitemapUrl'        => $this->sitemapUrl,
+            'sitemapUrlsFound'  => $this->sitemapUrlsFound,
+            'scanMode'          => $this->scanMode,
+            'verifySsl'         => $this->verifySsl,
+            'lastRedirectLocation' => $this->lastRedirectLocation,
+        ];
+    }
+
+    public function importState(array $s): void
+    {
+        $this->config              = is_array($s['config'] ?? null) ? $s['config'] : $this->config;
+        $this->queue               = is_array($s['queue'] ?? null) ? $s['queue'] : [];
+        $this->visited             = is_array($s['visited'] ?? null) ? $s['visited'] : [];
+        $this->results             = is_array($s['results'] ?? null) ? $s['results'] : [];
+        $this->pageCount           = (int) ($s['pageCount'] ?? 0);
+        $this->baseHost            = (string) ($s['baseHost'] ?? '');
+        $this->robotsDisallow      = is_array($s['robotsDisallow'] ?? null) ? $s['robotsDisallow'] : [];
+        $this->robotsSitemaps      = is_array($s['robotsSitemaps'] ?? null) ? $s['robotsSitemaps'] : [];
+        $this->sitemapFetched      = is_array($s['sitemapFetched'] ?? null) ? $s['sitemapFetched'] : [];
+        $this->sitemapUrl          = (string) ($s['sitemapUrl'] ?? '');
+        $this->sitemapUrlsFound    = (int) ($s['sitemapUrlsFound'] ?? 0);
+        $this->scanMode            = (string) ($s['scanMode'] ?? 'crawl');
+        $this->verifySsl           = (bool) ($s['verifySsl'] ?? true);
+        $this->lastRedirectLocation = (string) ($s['lastRedirectLocation'] ?? '');
     }
 
     /** 单页抓取：UA 伪装 + 完整请求头 + 退避重试（含 SSRF 校验 + SSL 校验） */
@@ -735,7 +784,7 @@ final class WebFetcher
         };
     }
 
-    private function generateReport(): array
+    private function generateReport(bool $completed = true): array
     {
         $success = array_filter($this->results, static fn ($r) => !empty($r['success']));
         $failed  = array_filter($this->visited, static fn ($v) => isset($v['error']));
@@ -754,7 +803,7 @@ final class WebFetcher
             'results'     => array_values($success),
             'failed_list' => array_values($failed),
             'skipped_list' => array_values($skipped),
-            'completed'   => true,
+            'completed'   => $completed,
         ];
     }
 }
