@@ -7,9 +7,6 @@ if (!defined('MINI_ADMIN_VIEW_ENTRY')) {
 use Mini\FileWriter;
 use Mini\AIClient;
 headerHtml('migrate');
-if ((isset($_GET['err']) ? $_GET['err'] : '') === 'stale_page') {
-    echo '<div class="flex items-center gap-2 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-300 text-amber-900">' . '<span class="font-bold">⚠️</span><span>检测到旧版页面提交，已拦截。请按 <strong>Ctrl + F5</strong> 强制刷新本页，再点击「开始扫描」。</span></div>';
-}
 $__migAiOn = AIClient::fromConfig($config)->available();
 if (!$__migAiOn) {
     echo '<div class="flex items-center justify-between gap-3 mb-5 px-4 py-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">' . '<span>AI 还没配，分析和补生成用不了。抓取和规则映射照常。</span>' . '<a href="index.php?a=settings&amp;tab=ai" class="shrink-0"><button type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg px-3 py-1.5">去配置 AI →</button></a>' . '</div>';
