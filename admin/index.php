@@ -2405,10 +2405,37 @@ if (Env::requestMethod() === 'POST') {
             $speed = in_array(isset($_POST['speed']) ? $_POST['speed'] : 'normal', ['normal', 'slow', 'slower'], true) ? (string) $_POST['speed'] : 'normal';
             $respectRobots = !empty($_POST['respect_robots']);
             $scanMode = in_array(isset($_POST['scan_mode']) ? $_POST['scan_mode'] : 'crawl', ['crawl', 'sitemap'], true) ? (string) $_POST['scan_mode'] : 'crawl';
-            $res = scanSite($url, $maxPages, $depth, $speed, $respectRobots, $scanMode);
+            $init = scanFetcherInit($url, $maxPages, $depth, $speed, $respectRobots, $scanMode);
+            if (!$init['ok']) {
+                jsonOut(['ok' => false, 'error' => $init['error']]);
+            }
+            $fetcher = $init['fetcher'];
+            $fetcher->config['timeout_connect'] = 6;
+            $fetcher->config['timeout_total'] = 10;
+            $fetcher->config['max_retries'] = 1;
+            FileWriter::writeJson('temp', 'scan_state.json', ['state' => $fetcher->exportState(), 'url' => $url, 'mode' => $scanMode, 'speed' => $speed, 'discover_links' => $scanMode !== 'sitemap', 'per_step' => $speed === 'slower' ? 1 : ($speed === 'slow' ? 2 : 3), 'started_at' => date('Y-m-d H:i:s')]);
+            jsonOut(['ok' => true, 'done' => false, 'fetched' => 0, 'total' => $maxPages]);
+        case 'scan_step':
+            $saved = json_decode(FileWriter::read('temp', 'scan_state.json'), true);
+            if (!is_array($saved) || !is_array(isset($saved['state']) ? $saved['state'] : null)) {
+                jsonOut(['ok' => false, 'error' => '没有进行中的扫描任务，请重新开始扫描']);
+            }
+            $fetcher = new WebFetcher();
+            $fetcher->importState($saved['state']);
+            $perStep = max(1, min(5, (int) (isset($saved['per_step']) ? $saved['per_step'] : 2)));
+            $fetchReport = $fetcher->run(!empty($saved['discover_links']), 6.0, $perStep);
+            $total = (int) $fetcher->config['max_pages'];
+            $done = !empty($fetchReport['completed']) || empty($fetcher->queue) || $fetcher->pageCount >= $total;
+            if (!$done) {
+                $saved['state'] = $fetcher->exportState();
+                FileWriter::writeJson('temp', 'scan_state.json', $saved);
+                jsonOut(['ok' => true, 'done' => false, 'fetched' => $fetcher->pageCount, 'total' => $total, 'queue' => count($fetcher->queue)]);
+            }
+            $res = finalizeScan($fetchReport, (string) (isset($saved['url']) ? $saved['url'] : ''), (string) (isset($saved['mode']) ? $saved['mode'] : 'crawl'), (string) (isset($saved['speed']) ? $saved['speed'] : 'normal'));
             FileWriter::writeJson('scan', 'extracted.json', $res['extracted']);
             FileWriter::writeJson('scan', 'report.json', $res['report']);
-            go('index.php?a=migrate&ok=scan&n=' . $res['report']['pages_extracted']);
+            FileWriter::delete('temp', 'scan_state.json');
+            jsonOut(['ok' => true, 'done' => true, 'fetched' => $res['report']['pages_extracted'], 'total' => $total, 'redirect' => 'index.php?a=migrate&ok=scan&n=' . $res['report']['pages_extracted']]);
         case 'migrate_import':
             // 服务端护栏：绕过前端 JS 直接 POST 也必须带覆盖确认，防止误清空内容库
             if (empty($_POST['confirm_overwrite'])) {
@@ -2819,14 +2846,14 @@ function geoScanPrompt()
  * 再用 DOMDocument 把每个成功页面解析为 pages + contacts。
  * 保持 extracted/report 既有字段契约不变，下游 buildStaticSite/UI 无需改动。
  */
-function scanSite($url, $maxPages, $depth, $speed = 'normal', $respectRobots = true, $mode = 'crawl')
+/** 初始化旧站扫描器；分批执行与一次性调用共用 */
+function scanFetcherInit($url, $maxPages, $depth, $speed, $respectRobots, $mode)
 {
-    $out = ['pages' => [], 'contacts' => ['phone' => '', 'email' => '', 'address' => ''], 'structure' => []];
     $emptyReport = function ($issues) use ($url, $mode) {
         return ['source_url' => $url, 'scan_time' => date('Y-m-d H:i:s'), 'pages_found' => 0, 'pages_extracted' => 0, 'issues' => $issues, 'recommendations' => [], 'geo_complete' => false, 'missing_fields' => [], 'success' => 0, 'failed' => 0, 'skipped' => 0, 'failed_list' => [], 'skipped_list' => [], 'base_host' => '', 'speed_mode' => 'normal', 'scan_mode' => $mode, 'sitemap_url' => '', 'sitemap_urls_found' => 0];
     };
     if (!preg_match('#^https?://#i', $url)) {
-        return ['extracted' => $out, 'report' => $emptyReport(['URL 必须以 http/https 开头'])];
+        return ['ok' => false, 'fetcher' => null, 'error' => 'URL 必须以 http/https 开头', 'empty_report' => $emptyReport(['URL 必须以 http/https 开头'])];
     }
     $fetcher = new WebFetcher();
     $fetcher->config['max_pages'] = $maxPages;
@@ -2835,7 +2862,7 @@ function scanSite($url, $maxPages, $depth, $speed = 'normal', $respectRobots = t
     $fetcher->scanMode = $mode;
     $fetcher->setSpeedMode($speed);
     if (!$fetcher->init($url)) {
-        return ['extracted' => $out, 'report' => $emptyReport(['URL 格式无效，无法解析主机'])];
+        return ['ok' => false, 'fetcher' => null, 'error' => 'URL 格式无效，无法解析主机', 'empty_report' => $emptyReport(['URL 格式无效，无法解析主机'])];
     }
     if ($mode === 'sitemap') {
         // 起始 URL 本身是 sitemap 文件时，不当页面抓
@@ -2845,12 +2872,26 @@ function scanSite($url, $maxPages, $depth, $speed = 'normal', $respectRobots = t
         }
         $sitemapUrls = $fetcher->loadSitemapUrls($url);
         if (empty($sitemapUrls)) {
-            return ['extracted' => $out, 'report' => $emptyReport(['未找到可用 sitemap：已尝试 robots.txt 声明与 /sitemap.xml 等常见路径'])];
+            $msg = '未找到可用 sitemap：已尝试 robots.txt 声明与 /sitemap.xml 等常见路径';
+            return ['ok' => false, 'fetcher' => null, 'error' => $msg, 'empty_report' => $emptyReport([$msg])];
         }
         $fetcher->enqueueUrls($sitemapUrls);
     }
+    return ['ok' => true, 'fetcher' => $fetcher, 'error' => '', 'empty_report' => null];
+}
+function scanSite($url, $maxPages, $depth, $speed = 'normal', $respectRobots = true, $mode = 'crawl')
+{
+    $init = scanFetcherInit($url, $maxPages, $depth, $speed, $respectRobots, $mode);
+    if (!$init['ok']) {
+        return ['extracted' => ['pages' => [], 'contacts' => ['phone' => '', 'email' => '', 'address' => ''], 'structure' => []], 'report' => $init['empty_report']];
+    }
     // sitemap 模式关闭链接发现，只抓清单 URL；crawl 模式维持原行为
-    $fetchReport = $fetcher->run($mode !== 'sitemap');
+    $fetchReport = $init['fetcher']->run($mode !== 'sitemap');
+    return finalizeScan($fetchReport, $url, $mode, $speed);
+}
+function finalizeScan($fetchReport, $url, $mode, $speed)
+{
+    $out = ['pages' => [], 'contacts' => ['phone' => '', 'email' => '', 'address' => ''], 'structure' => []];
     $rawDir = \Mini\Loader::root() . '/storage/scan/raw';
     if (!is_dir($rawDir)) {
         mkdir($rawDir, 0775, true);

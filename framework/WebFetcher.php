@@ -190,9 +190,20 @@ final class WebFetcher
      * 执行完整抓取流程，返回统一报告。
      * $discoverLinks=false 时只抓队列中的 URL（sitemap 清单模式），不再从 HTML 里发现新链接。
      */
-    public function run($discoverLinks = true)
+    public function run($discoverLinks = true, $maxSeconds = 0.0, $maxRequests = 0)
     {
+        $started = microtime(true);
+        $requests = 0;
+        $completed = true;
         while (!empty($this->queue) && $this->pageCount < (int) $this->config['max_pages']) {
+            if ($maxRequests > 0 && $requests >= $maxRequests) {
+                $completed = false;
+                break;
+            }
+            if ($maxSeconds > 0 && microtime(true) - $started >= $maxSeconds) {
+                $completed = false;
+                break;
+            }
             $item = array_shift($this->queue);
             $url = (string) $item['url'];
             $depth = (int) $item['depth'];
@@ -208,6 +219,7 @@ final class WebFetcher
                 continue;
             }
             $result = $this->fetchPage($url);
+            $requests++;
             $this->visited[$url] = $result;
             if (!empty($result['success'])) {
                 $this->results[] = $result;
@@ -221,10 +233,36 @@ final class WebFetcher
                 }
             }
             if ($this->pageCount < (int) $this->config['max_pages'] && !empty($this->queue)) {
+                if ($maxSeconds > 0 && microtime(true) - $started + (float) $this->config['max_delay'] >= $maxSeconds) {
+                    $completed = false;
+                    break;
+                }
                 $this->randomDelay();
             }
         }
-        return $this->generateReport();
+        return $this->generateReport($completed);
+    }
+    /** 导出/恢复分批执行所需的全部可变状态 */
+    public function exportState()
+    {
+        return ['config' => $this->config, 'queue' => $this->queue, 'visited' => $this->visited, 'results' => $this->results, 'pageCount' => $this->pageCount, 'baseHost' => $this->baseHost, 'robotsDisallow' => $this->robotsDisallow, 'robotsSitemaps' => $this->robotsSitemaps, 'sitemapFetched' => $this->sitemapFetched, 'sitemapUrl' => $this->sitemapUrl, 'sitemapUrlsFound' => $this->sitemapUrlsFound, 'scanMode' => $this->scanMode, 'verifySsl' => $this->verifySsl, 'lastRedirectLocation' => $this->lastRedirectLocation];
+    }
+    public function importState($s)
+    {
+        $this->config = is_array(isset($s['config']) ? $s['config'] : null) ? $s['config'] : $this->config;
+        $this->queue = is_array(isset($s['queue']) ? $s['queue'] : null) ? $s['queue'] : [];
+        $this->visited = is_array(isset($s['visited']) ? $s['visited'] : null) ? $s['visited'] : [];
+        $this->results = is_array(isset($s['results']) ? $s['results'] : null) ? $s['results'] : [];
+        $this->pageCount = (int) (isset($s['pageCount']) ? $s['pageCount'] : 0);
+        $this->baseHost = (string) (isset($s['baseHost']) ? $s['baseHost'] : '');
+        $this->robotsDisallow = is_array(isset($s['robotsDisallow']) ? $s['robotsDisallow'] : null) ? $s['robotsDisallow'] : [];
+        $this->robotsSitemaps = is_array(isset($s['robotsSitemaps']) ? $s['robotsSitemaps'] : null) ? $s['robotsSitemaps'] : [];
+        $this->sitemapFetched = is_array(isset($s['sitemapFetched']) ? $s['sitemapFetched'] : null) ? $s['sitemapFetched'] : [];
+        $this->sitemapUrl = (string) (isset($s['sitemapUrl']) ? $s['sitemapUrl'] : '');
+        $this->sitemapUrlsFound = (int) (isset($s['sitemapUrlsFound']) ? $s['sitemapUrlsFound'] : 0);
+        $this->scanMode = (string) (isset($s['scanMode']) ? $s['scanMode'] : 'crawl');
+        $this->verifySsl = (bool) (isset($s['verifySsl']) ? $s['verifySsl'] : true);
+        $this->lastRedirectLocation = (string) (isset($s['lastRedirectLocation']) ? $s['lastRedirectLocation'] : '');
     }
     /** 单页抓取：UA 伪装 + 完整请求头 + 退避重试（含 SSRF 校验 + SSL 校验） */
     private function fetchPage($url)
@@ -614,7 +652,7 @@ final class WebFetcher
     {
         return $code === 403 ? '被安全防护拦截 → 切换「慢速模式」重试，或直接复制网页内容手动粘贴' : ($code === 429 ? '请求频率受限 → 等待几分钟后重试，或调慢访问速度' : ($code === 404 ? '页面不存在或链接错误' : ($code === 0 ? '无法连接到服务器 → 检查 URL 是否可公网访问' : 'HTTP ' . $code . ' → 可直接复制网页内容手动录入')));
     }
-    private function generateReport()
+    private function generateReport($completed = true)
     {
         $success = array_filter($this->results, static function ($r) {
             return !empty($r['success']);
@@ -625,6 +663,6 @@ final class WebFetcher
         $skipped = array_filter($this->visited, static function ($v) {
             return isset($v['skipped']);
         });
-        return ['base_host' => $this->baseHost, 'total_found' => count($this->visited), 'success' => count($success), 'failed' => count($failed), 'skipped' => count($skipped), 'max_pages' => (int) $this->config['max_pages'], 'max_depth' => (int) $this->config['max_depth'], 'scan_mode' => $this->scanMode, 'sitemap_url' => $this->sitemapUrl, 'sitemap_urls_found' => $this->sitemapUrlsFound, 'results' => array_values($success), 'failed_list' => array_values($failed), 'skipped_list' => array_values($skipped), 'completed' => true];
+        return ['base_host' => $this->baseHost, 'total_found' => count($this->visited), 'success' => count($success), 'failed' => count($failed), 'skipped' => count($skipped), 'max_pages' => (int) $this->config['max_pages'], 'max_depth' => (int) $this->config['max_depth'], 'scan_mode' => $this->scanMode, 'sitemap_url' => $this->sitemapUrl, 'sitemap_urls_found' => $this->sitemapUrlsFound, 'results' => array_values($success), 'failed_list' => array_values($failed), 'skipped_list' => array_values($skipped), 'completed' => $completed];
     }
 }
