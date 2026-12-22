@@ -3742,6 +3742,7 @@ if (isset($_GET['err'])) {
         'import'=>'没有可导入的扫描结果，请先执行扫描',
         'rules_bad'=>'规则未保存：正则或 JSON 格式有误，请检查后重试',
         'confirm'=>'为防止误覆盖，请先勾选「我已了解覆盖风险，确认执行」再导入',
+        'stale_page'=>'旧版页面提交已拦截，请按 Ctrl + F5 强制刷新本页，再点击「开始扫描」',
         'admin_bad'=>'管理员操作失败','license_confirm'=>'请先勾选确认再清除授权',
         'license_bad'=>'授权操作失败','MISSING_LICENSE_KEY'=>'请填写授权码',
         'NO_PENDING_ACTIVATION'=>'没有待确认的激活挑战','BAD_LICENSE_SIGNATURE'=>'许可证签名校验失败',
